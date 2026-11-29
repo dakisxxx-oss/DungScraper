@@ -20,6 +20,7 @@ from dungscraper.core.jobs import cancel_crawl, job_view, resume_crawl, start_cr
 from dungscraper.core.map import map_site
 from dungscraper.core.scrape import scrape_url
 from dungscraper.core.pagetools import extract_css, focus_page
+from dungscraper.core.knowledge import build_knowledge_pack
 from dungscraper.core.research import research
 from dungscraper.core.search import search_web
 from dungscraper.errors import DungScraperError
@@ -43,6 +44,8 @@ from dungscraper.models import (
     ExtractResponse,
     JobsRequest,
     JobsResponse,
+    KnowledgeRequest,
+    KnowledgeResponse,
     MapRequest,
     MapResponse,
     ResearchRequest,
@@ -393,6 +396,30 @@ async def reader(target: str, request: Request, query: str = "", max_tokens: int
         )
         text = f"# {scraped.metadata.title}\n\n{scraped.markdown}" if scraped.metadata and scraped.metadata.title and not (scraped.markdown or "").startswith("#") else (scraped.markdown or "")
     return PlainTextResponse(text, headers={"X-Powered-By": f"DungScraper/{__version__}"}, media_type="text/markdown; charset=utf-8")
+
+
+@router.post(
+    "/v1/knowledge",
+    response_model=KnowledgeResponse,
+    response_model_exclude_none=True,
+    tags=["knowledge"],
+    summary="Crawl a site into llms.txt, a full-text bundle, and RAG JSONL. No model.",
+)
+async def knowledge(body: KnowledgeRequest, request: Request) -> KnowledgeResponse:
+    """Reads a site and returns an llms.txt index, llms-full.txt (a documentation-site convention, not part of
+    the llms.txt spec), and chunks.jsonl. Descriptions come from meta tags, JSON-LD, or the opening paragraph.
+    Links are the pages that were read. render=auto uses HTTP first and a browser only when a page needs it."""
+    body = _cap_anon_request(request, body)
+    services = _services(request)
+    data = await build_knowledge_pack(
+        body,
+        settings=services.settings,
+        client=services.client,
+        cache=services.cache,
+        browser=services.browser,
+        limiter=services.limiter,
+    )
+    return KnowledgeResponse(success=True, data=data)
 
 
 @router.post("/v1/research", tags=["research"], summary="Answer a question from the web with cited passages, no model needed")

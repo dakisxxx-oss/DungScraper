@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dungscraper"
-version = "0.6.0"
+version = "0.7.0"
 description = "Local-first web access for AI agents: scrape, crawl, search, research and extract. MCP server, REST API and CLI. No API key."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
@@ -31,31 +31,31 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "fastapi>=0.115",
-  "uvicorn[standard]>=0.32",
-  "httpx[socks]>=0.27",
-  "pydantic>=2.9",
-  "pydantic-settings>=2.6",
-  "trafilatura>=2.0",
-  "readability-lxml>=0.8",
-  "beautifulsoup4>=4.12",
-  "lxml>=5",
-  "markdownify>=1.1",
-  "playwright>=1.48",
-  "pymupdf>=1.24",
-  "mammoth>=1.8",
-  "redis>=5.0",
-  "jsonschema>=4.23",
-  "typer>=0.12",
-  "mcp>=1.9",
-  "protego>=0.3",
-  "python-multipart>=0.0.9",
-  "curl_cffi>=0.7",
-  "dnspython>=2.6",
+  "fastapi>=0.165",
+  "uvicorn[standard]>=0.55",
+  "httpx[socks]>=0.29",
+  "pydantic>=2.14",
+  "pydantic-settings>=2.16",
+  "trafilatura>=2.4",
+  "readability-lxml>=0.9",
+  "beautifulsoup4>=4.15",
+  "lxml>=6.2",
+  "markdownify>=1.2",
+  "playwright>=1.65",
+  "pymupdf>=2.2",
+  "mammoth>=1.13",
+  "redis>=8.2",
+  "jsonschema>=4.26",
+  "typer>=0.29",
+  "mcp>=2.3",
+  "protego>=0.7",
+  "python-multipart>=0.0.34",
+  "curl_cffi>=0.17",
+  "dnspython>=2.9",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "python-docx>=1.1", "pyyaml>=6"]
+dev = ["pytest>=9", "pytest-asyncio>=1.5", "python-docx>=1.2", "pyyaml>=6"]
 stealth = ["curl_cffi>=0.7", "patchright>=1.49", "camoufox>=0.4", "seleniumbase>=4.34"]
 
 [project.urls]

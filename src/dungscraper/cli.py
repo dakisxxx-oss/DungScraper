@@ -21,13 +21,22 @@ from dungscraper.local import (
     local_extract_css,
     local_focus,
     local_jobs,
+    local_knowledge,
     local_map,
     local_research,
     local_scrape,
     local_search,
     local_watch,
 )
-from dungscraper.models import ContactsRequest, CrawlRequest, JobsRequest, MapRequest, ResearchRequest, SearchRequest
+from dungscraper.models import (
+    ContactsRequest,
+    CrawlRequest,
+    JobsRequest,
+    KnowledgeRequest,
+    MapRequest,
+    ResearchRequest,
+    SearchRequest,
+)
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="DungScraper scrapes and crawls the web for agents.")
 
@@ -444,6 +453,82 @@ def _proxy_summary(settings) -> str:
     if not proxies:
         return "none (set DUNGSCRAPER_PROXIES, DUNGSCRAPER_PROXY_FILE or DUNGSCRAPER_PROXY_URL)"
     return f"{len(proxies)} in the pool, rotating: " + ", ".join(redact(item) for item in proxies[:5]) + (" …" if len(proxies) > 5 else "")
+
+
+@app.command()
+def knowledge(
+    url: str,
+    limit: int = typer.Option(20, min=1, max=100, help="Maximum pages to read."),
+    max_depth: int = typer.Option(2, "--max-depth", min=0, max=5),
+    out: Optional[str] = typer.Option(
+        None,
+        "--out",
+        help="Directory for llms.txt, llms-full.txt and chunks.jsonl. Without this, llms.txt is printed.",
+    ),
+    render: str = typer.Option(
+        "auto",
+        help="auto uses HTTP and a browser on script shells. http skips the browser. browser always uses Chromium.",
+    ),
+    max_tokens: int = typer.Option(500, "--max-tokens", min=50, max=8000, help="Chunk size for chunks.jsonl."),
+    strategy: str = typer.Option("bfs", help="bfs, dfs, or best_first."),
+    keywords: str = typer.Option("", help="Comma-separated words that steer best_first."),
+    include: str = typer.Option("", "--include", help="Comma-separated path globs to keep."),
+    exclude: str = typer.Option("", "--exclude", help="Comma-separated path globs to skip."),
+    delay_ms: int = typer.Option(250, "--delay-ms", min=0, max=60000),
+    sitemap: bool = typer.Option(True, "--sitemap/--no-sitemap"),
+    respect_robots: bool = typer.Option(True, "--respect-robots/--ignore-robots"),
+    as_json: bool = typer.Option(False, "--json", help="Print the full JSON result."),
+) -> None:
+    """Crawl URL into an llms.txt knowledge pack. No model and no API key.
+
+    llms.txt is the llmstxt.org index. llms-full.txt concatenates the page Markdown
+    (a documentation-site convention, not part of that spec). chunks.jsonl is one
+    JSON object per line for retrieval. Descriptions come from meta tags, JSON-LD,
+    or the opening paragraph. Links are the pages that were read.
+    """
+    def _csv(value: str) -> list[str]:
+        return [part.strip() for part in value.split(",") if part.strip()]
+
+    try:
+        request = KnowledgeRequest(
+            url=url,
+            limit=limit,
+            max_depth=max_depth,
+            render=render,
+            max_tokens=max_tokens,
+            strategy=strategy,
+            keywords=_csv(keywords),
+            include_paths=_csv(include),
+            exclude_paths=_csv(exclude),
+            delay_ms=delay_ms,
+            use_sitemap=sitemap,
+            respect_robots=respect_robots,
+        )
+        data = asyncio.run(local_knowledge(request))
+    except (DungScraperError, ValidationError) as exc:
+        _echo_error(exc if isinstance(exc, DungScraperError) else DungScraperError("invalid_request", str(exc)))
+        return
+    if out:
+        directory = Path(out)
+        directory.mkdir(parents=True, exist_ok=True)
+        files = {
+            "llms.txt": data["llms_txt"],
+            "llms-full.txt": data["llms_full_txt"],
+            "chunks.jsonl": data["chunks_jsonl"],
+        }
+        for name, text in files.items():
+            path = directory / name
+            path.write_text(text, encoding="utf-8")
+            typer.echo(f"wrote {path}")
+        pages = data["page_count"]
+        chunks = data["chunk_count"]
+        typer.echo(f"{pages} page{'' if pages == 1 else 's'}, {chunks} chunk{'' if chunks == 1 else 's'}")
+    if as_json:
+        typer.echo(_dump(data))
+    elif not out:
+        sys.stdout.write(data["llms_txt"])
+        if not data["llms_txt"].endswith("\n"):
+            sys.stdout.write("\n")
 
 
 @app.command()

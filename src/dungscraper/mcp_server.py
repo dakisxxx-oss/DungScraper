@@ -52,6 +52,7 @@ INSTRUCTIONS = (
     "read_focused answers a question from a long page with only the relevant sections inside a token budget. "
     "extract_fields pulls JSON with CSS or XPath selectors, free and with no model. "
     "research answers a question from several web pages with a cited brief and no model needed. "
+    "knowledge_pack crawls a site into an llms.txt index, a full-text bundle, and RAG JSONL, with no model. "
     "Every result starts with a line like '🦴 DungScraper v<version> · tool · tier · ms'. "
     "When you use these tools, tell the user briefly that you are using DungScraper (for example 'Using DungScraper to read this page'). "
     "robots.txt is respected unless respect_robots is false."
@@ -470,6 +471,66 @@ def build_mcp() -> MCPServer:
             )
 
         return await _dispatch("POST", "/v1/focus", body.model_dump(mode="json", by_alias=True), local)
+
+    @mcp.tool(description=(
+        "Crawl one site into a knowledge pack for agents and RAG. No model and no API key. "
+        "Returns llms_txt (an llmstxt.org index: H1, summary, Base URL, and H2 sections of links with descriptions), "
+        "llms_full_txt (those pages' Markdown in one file; this bundle is a documentation-site convention and is not part of the llms.txt spec), "
+        "and chunks_jsonl (one JSON object per line with url, title, section, heading, text, and token_count). "
+        "Descriptions come from the meta description, schema.org JSON-LD, or the opening paragraph. "
+        "Links are the pages that were read, not separate .md copies. "
+        "render=auto (default) uses HTTP and falls back to a browser on script shells; http skips the browser. "
+        "Login, cart, account, search, tag, author and feed paths are skipped. "
+        "A long llms_full_txt or chunks_jsonl may be truncated here; POST /v1/knowledge returns the full text."
+    ))
+    async def knowledge_pack(
+        url: str,
+        limit: int = 20,
+        max_depth: int = 2,
+        render: str = "auto",
+        max_tokens: int = 500,
+        include_paths: str = "",
+        exclude_paths: str = "",
+        respect_robots: bool = True,
+        strategy: str = "bfs",
+        keywords: str = "",
+        use_sitemap: bool = True,
+        delay_ms: int = 250,
+    ) -> str:
+        from dungscraper.core.knowledge import build_knowledge_pack, clip_pack_text
+        from dungscraper.models import KnowledgeRequest
+
+        try:
+            body = KnowledgeRequest(
+                url=url,
+                limit=limit,
+                max_depth=max_depth,
+                render=render,
+                max_tokens=max_tokens,
+                include_paths=_csv(include_paths),
+                exclude_paths=_csv(exclude_paths),
+                respect_robots=respect_robots,
+                strategy=strategy,
+                keywords=_csv(keywords),
+                use_sitemap=use_sitemap,
+                delay_ms=delay_ms,
+            )
+        except Exception as exc:
+            raise ToolError(str(exc)) from exc
+
+        async def local(services):
+            data = await build_knowledge_pack(
+                body,
+                settings=services.settings,
+                client=services.client,
+                cache=services.cache,
+                browser=services.browser,
+                limiter=services.limiter,
+            )
+            return data.model_dump(mode="json")
+
+        raw = await _dispatch("POST", "/v1/knowledge", body.model_dump(mode="json"), local)
+        return _dump(clip_pack_text(json.loads(raw)))
 
     @mcp.tool(description=(
         "Research a question across the web and get a cited brief, with no LLM needed. Searches (keyless DuckDuckGo by default), "

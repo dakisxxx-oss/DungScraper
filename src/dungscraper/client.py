@@ -113,5 +113,8 @@ class DungScraper:
     def extract(self, **options: Any) -> dict[str, Any]:
         return self._request("POST", "/v1/extract", options)["data"]
 
+    def knowledge(self, url: str, **options: Any) -> dict[str, Any]:
+        return self._request("POST", "/v1/knowledge", {"url": url, **options})["data"]
+
     def chunk(self, text: str, **options: Any) -> dict[str, Any]:
         return self._request("POST", "/v1/chunk", {"text": text, **options})["data"]

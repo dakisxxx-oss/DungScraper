@@ -34,6 +34,7 @@ DungScraper turns web pages into Markdown and JSON for AI agents.
 * **search** runs DuckDuckGo (no key) or SearXNG, Brave, or Serper, then scrapes the hits.
 * **extract** asks an OpenAI-compatible model for JSON and checks it against a schema.
 * **chunk** splits Markdown for retrieval.
+* **knowledge** crawls a site into an llms.txt index, a full-text bundle, and RAG JSONL. No model.
 
 MCP is on `POST /mcp` (streamable HTTP). The same tools are available over stdio with `dungscraper mcp`.
 """.strip()

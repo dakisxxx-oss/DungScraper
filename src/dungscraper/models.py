@@ -674,3 +674,91 @@ class FocusRequest(BaseModel):
     @classmethod
     def absolute_url(cls, value: str) -> str:
         return _http_url(value)
+
+
+class KnowledgeRequest(BaseModel):
+    """Crawl a site into an llms.txt index, a full-text bundle, and RAG JSONL. No model."""
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    url: str
+    limit: int = Field(20, ge=1, le=100)
+    max_depth: int = Field(2, ge=0, le=5, validation_alias=AliasChoices("max_depth", "maxDepth"))
+    include_paths: list[str] = Field(
+        default_factory=list, validation_alias=AliasChoices("include_paths", "includePaths")
+    )
+    exclude_paths: list[str] = Field(
+        default_factory=list, validation_alias=AliasChoices("exclude_paths", "excludePaths")
+    )
+    strategy: Literal["bfs", "dfs", "best_first"] = "bfs"
+    keywords: list[str] = Field(default_factory=list)
+    respect_robots: bool | None = Field(
+        None, validation_alias=AliasChoices("respect_robots", "respectRobots")
+    )
+    use_sitemap: bool = Field(True, validation_alias=AliasChoices("use_sitemap", "useSitemap"))
+    render: RenderMode = "auto"
+    concurrency: int = Field(4, ge=1, le=8)
+    delay_ms: int = Field(250, ge=0, le=60_000, validation_alias=AliasChoices("delay_ms", "delay"))
+    timeout_seconds: float = Field(
+        120, ge=1, le=600, validation_alias=AliasChoices("timeout_seconds", "timeoutSeconds")
+    )
+    max_tokens: int = Field(500, ge=50, le=8000, validation_alias=AliasChoices("max_tokens", "maxTokens"))
+    overlap_tokens: int = Field(
+        50, ge=0, le=2000, validation_alias=AliasChoices("overlap_tokens", "overlapTokens")
+    )
+    max_page_chars: int = Field(
+        40_000, ge=1000, le=200_000, validation_alias=AliasChoices("max_page_chars", "maxPageChars")
+    )
+    skip_boilerplate: bool = Field(
+        True, validation_alias=AliasChoices("skip_boilerplate", "skipBoilerplate")
+    )
+
+    @field_validator("include_paths", "exclude_paths", "keywords", mode="before")
+    @classmethod
+    def split_text(cls, value):
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
+    @field_validator("url")
+    @classmethod
+    def absolute_url(cls, value: str) -> str:
+        return _http_url(value)
+
+    @model_validator(mode="after")
+    def overlap_fits(self) -> KnowledgeRequest:
+        if self.overlap_tokens >= self.max_tokens:
+            raise ValueError("overlap_tokens must be smaller than max_tokens")
+        return self
+
+
+class KnowledgePage(BaseModel):
+    url: str
+    title: str
+    section: str
+    description: str = ""
+    tokens: int = 0
+
+
+class KnowledgeData(BaseModel):
+    url: str
+    title: str
+    summary: str
+    base_url: str
+    render_mode: str = ""
+    page_count: int
+    chunk_count: int
+    sections: dict[str, int] = Field(default_factory=dict)
+    llms_txt: str
+    llms_full_txt: str
+    chunks_jsonl: str
+    pages: list[KnowledgePage] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    skipped: list[dict[str, str]] = Field(default_factory=list)
+    stats: dict[str, Any] = Field(default_factory=dict)
+
+
+class KnowledgeResponse(BaseModel):
+    success: bool = True
+    data: KnowledgeData | None = None
+    error: ErrorBody | None = None

@@ -1,0 +1,43 @@
+# Changelog
+
+## 0.7.0
+
+### Knowledge pack
+
+Crawl a site and get three files, with no model and no API key.
+
+- `llms.txt` is an [llmstxt.org](https://llmstxt.org/) index: an H1, a short summary, a `Base URL:` line, and H2 sections of absolute links with one-line descriptions.
+- `llms-full.txt` concatenates each page's title, source URL, description and Markdown. Documentation sites use this name. The llms.txt specification does not define it, and the file says so.
+- `chunks.jsonl` is one JSON object per line (`id`, `url`, `title`, `section`, `heading`, `text`, `token_count`) for a retrieval index. The token count is the same four-characters-per-token estimate as `chunk`.
+
+Descriptions come from the page's meta description, then schema.org JSON-LD, then the opening paragraph. Login, cart, account, search, tag, author and feed paths are skipped unless you start on that URL or set `skip_boilerplate` to false.
+
+Same feature on all three surfaces:
+
+- MCP tool `knowledge_pack`
+- `POST /v1/knowledge`
+- `dungscraper knowledge URL --out ./pack`
+
+`render` defaults to `auto`. Pass `http` to skip the browser. Anonymous calls on a public server still use the per-IP rate limit and the anonymous page cap. A long MCP result may truncate the full text and the JSONL at 32,000 characters and says so. The REST response and `--out` are the full text, with each page capped at `max_page_chars` (default 40,000).
+
+### Dependencies
+
+Minimum versions now match the releases installed and tested for 0.7.0. Notable floors: FastAPI 0.165, Uvicorn 0.55, httpx 0.29, Pydantic 2.14, Trafilatura 2.4, lxml 6.2, Playwright 1.65, PyMuPDF 2.2, redis-py 8.2, mcp 2.3, curl_cffi 0.17, dnspython 2.9, pytest 9. PyMuPDF 2.2 also installs `onnxruntime` and `pymupdf4llm`; arm64 wheels exist for the Docker image's Python 3.12.
+
+Two earlier deployment fixes stay in place. The image still installs `libatomic1` before Playwright so Chromium starts on arm64. The Redis client still sets `socket_timeout=None` so redis-py 8 does not abort a worker `BRPOP` on an idle queue.
+
+## 0.6.0
+
+Bring-your-own proxy rotation with health and backoff, batch scraping with per-host limits, an optional disk cache, best-first/DFS/BFS crawling with scorers and filters, `research` (cited passages, no model), and self-host API-key rate limits with `/v1/usage`.
+
+## 0.5.0
+
+MCP banner, CSS/XPath extraction with no model, query-focused reading under a token budget, `GET /r/<url>`, Firecrawl-style metadata names on `/v1/scrape`, and `dungscraper doctor`.
+
+## 0.4.0
+
+Structured reading of skelbiu.lt and autoplius.lt, `watch` for new ads and price changes, and JSON-LD / OpenGraph on any page.
+
+## 0.3.2 and earlier
+
+Reddit with no API key, interstitial waits, public contacts and job links. See [docs/REFERENCE.md](docs/REFERENCE.md).

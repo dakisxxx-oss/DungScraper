@@ -167,6 +167,23 @@ async def local_focus(url: str, query: str = "", max_tokens: int = 1500, render:
     return await with_services(work)
 
 
+async def local_knowledge(request) -> dict:
+    from dungscraper.core.knowledge import build_knowledge_pack
+
+    async def work(services: Services) -> dict:
+        data = await build_knowledge_pack(
+            request,
+            settings=services.settings,
+            client=services.client,
+            cache=services.cache,
+            browser=services.browser,
+            limiter=services.limiter,
+        )
+        return data.model_dump(mode="json")
+
+    return await with_services(work)
+
+
 async def local_research(request) -> dict:
     from dungscraper.core.research import research
 
