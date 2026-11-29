@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- `dungscraper knowledge --json` prints only JSON on stdout. The wrote-file and page-count lines go to stderr.
+- `--out` is created and checked for writability before the crawl, including an existing `llms.txt`, `llms-full.txt`, or `chunks.jsonl` that cannot be replaced. A path that is not writable exits with an error and does not fetch the site. A write that fails after the crawl is the same error, not a traceback.
+- When `knowledge_pack` talks to a DungScraper API that returns non-JSON text, the MCP tool error includes the HTTP status and a short snippet of the body. JSON that is not an object, such as `null`, is described as JSON that is not an object.
+
 ## 0.7.0
 
 ### Knowledge pack

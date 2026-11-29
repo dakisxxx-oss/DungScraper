@@ -533,7 +533,9 @@ def build_mcp() -> MCPServer:
         try:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise ToolError("DungScraper returned a non-JSON knowledge pack.") from exc
+            raise ToolError(non_json_tool_message(None, raw)) from exc
+        if not isinstance(payload, dict):
+            raise ToolError(non_object_tool_message(None, raw))
         return _dump(clip_pack_text(payload))
 
     @mcp.tool(description=(
@@ -742,6 +744,29 @@ async def _dispatch(method: str, path: str, payload: dict | None, local) -> str:
         raise ToolError(str(exc)) from exc
 
 
+def _body_snippet(body: str, limit: int = 180) -> str:
+    snippet = " ".join((body or "").replace("\x00", " ").split())
+    if len(snippet) > limit:
+        snippet = snippet[:limit].rstrip() + "…"
+    return snippet or "(empty body)"
+
+
+def non_json_tool_message(status: int | None, body: str) -> str:
+    """Tool error for a body that is not JSON. Includes the HTTP status when we have one."""
+    snippet = _body_snippet(body)
+    if status is None:
+        return f"DungScraper returned non-JSON text: {snippet}"
+    return f"DungScraper API returned non-JSON text (HTTP {status}): {snippet}"
+
+
+def non_object_tool_message(status: int | None, body: str) -> str:
+    """Tool error for JSON that is not an object, such as null or a list."""
+    snippet = _body_snippet(body)
+    if status is None:
+        return f"DungScraper returned JSON that is not an object: {snippet}"
+    return f"DungScraper API returned JSON that is not an object (HTTP {status}): {snippet}"
+
+
 async def _remote(method: str, path: str, payload: dict | None):
     base = os.environ["DUNGSCRAPER_BASE_URL"].rstrip("/")
     headers = {"Accept": "application/json"}
@@ -753,7 +778,9 @@ async def _remote(method: str, path: str, payload: dict | None):
     try:
         body = response.json()
     except Exception as exc:
-        raise ToolError(f"DungScraper API returned a non-JSON response ({response.status_code}).") from exc
+        raise ToolError(non_json_tool_message(response.status_code, response.text)) from exc
+    if not isinstance(body, dict):
+        raise ToolError(non_object_tool_message(response.status_code, response.text))
     if response.status_code >= 400 or body.get("success") is False:
         error = body.get("error") or {}
         raise ToolError(f"{error.get('code', 'http_error')}: {error.get('message', response.text[:300])}")
