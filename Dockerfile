@@ -8,6 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DUNGSCRAPER_DATA_DIR=/data \
     DUNGSCRAPER_CACHE_DIR=/data/cache
 
+# libatomic1 is required so Playwright's Chromium starts on arm64. Do not drop it.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libatomic1 \
     && rm -rf /var/lib/apt/lists/* \

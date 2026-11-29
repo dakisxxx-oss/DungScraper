@@ -6,7 +6,7 @@ Notes from public docs and pricing pages, read in November 2026. Pricing changes
 
 | Tool | Model | Cost | Strength | Weakness for an agent user |
 |---|---|---|---|---|
-| **DungScraper** | Local, MIT, `pip install`, or self-host with Docker | Free | No key, local MCP, focus under a token budget, CSS/XPath with no LLM, cited research with no LLM, best-first crawling, bring-your-own proxy rotation, watch, Reddit and classifieds | One machine, no managed or residential proxies, no service run by us, retrieval not a reasoning agent, young project |
+| **DungScraper** | Local, MIT, `pip install`, or self-host with Docker | Free | No key, local MCP, focus under a token budget, CSS/XPath with no LLM, cited research with no LLM, llms.txt knowledge pack with RAG JSONL and no model, best-first crawling, bring-your-own proxy rotation, watch, Reddit and classifieds | One machine, no managed or residential proxies, no service run by us, retrieval not a reasoning agent, young project |
 | **Firecrawl** | Hosted API, self-host possible | Free 1,000 credits/mo. Hobby $19 (5k), Standard $99 (100k), Growth $399 (500k), Scale $749 (1M) | Polished API, scale, agent endpoint, interact, change tracking | Needs a key. Per-credit billing. LLM extraction adds credits (+4/page JSON). Free tier is 10 req/min on scrape, map, search |
 | **WaterCrawl** | Open source (Django, Scrapy, Celery) plus hosted | Hosted free 1,000 credits (100/day). Paid tiers are low-cost | Crawl, search, sitemap, screenshots, plugins, Dify and n8n integrations, MCP server | Self-hosting needs Docker Compose with Postgres, Redis, MinIO, Nginx. MCP needs an API key |
 | **Crawl4AI** | Open source Python, Docker server | Free | Fit Markdown (pruning, BM25, LLM filters), CSS/XPath strategies, deep crawl BFS/DFS/best-first, MCP over SSE and WebSocket in the Docker server | Heavier setup, no search tool, no change watching |
@@ -40,6 +40,16 @@ Notes from public docs and pricing pages, read in November 2026. Pricing changes
 | Deep-crawl scoring | Crawl4AI | `bfs`, `dfs`, `best_first`; keyword, depth, freshness and authority scorers; include/exclude patterns, content-type filter, `min_score` |
 | Self-host | Firecrawl, WaterCrawl | Dockerfile with health check, compose with Redis and worker, API keys, per-key rate limits, `/v1/usage`, Render/Fly/Railway templates |
 
+## What 0.7.0 adds
+
+`knowledge` / `POST /v1/knowledge` / MCP `knowledge_pack` crawls a site and returns three artifacts, with no model and no API key:
+
+- `llms.txt`, an index in the llmstxt.org shape (H1, summary, `Base URL:`, H2 sections of absolute links and descriptions).
+- `llms-full.txt`, the pages' Markdown in one file. That filename is a documentation-site convention. The llms.txt specification does not define it.
+- `chunks.jsonl`, heading-aware chunks with source URL, title, section and a token estimate, ready to load into a retrieval index.
+
+Descriptions come from the meta description, schema.org JSON-LD, or the opening paragraph. Checked against Firecrawl's own docs on 29 November 2026: the dedicated `POST /v1/llmstxt` endpoint shuts down on 10 December 2026, and the migration guide tells you to build the file yourself from `/v2/map` and `/v2/batch/scrape`. The generator that endpoint replaced used a model to write titles. WaterCrawl, Crawl4AI and Jina Reader do not describe an llms.txt pack in the public docs already cited at the bottom of this file.
+
 ## Where DungScraper still loses
 
 - Proxies are bring-your-own. There is no bundled, managed or residential pool, so heavy bot protection (Cloudflare Turnstile, DataDome) can still block it.
@@ -54,10 +64,11 @@ Notes from public docs and pricing pages, read in November 2026. Pricing changes
 
 - Zero setup cost: no key, no account, no Docker, no credits.
 - Research with citations and no model: free, repeatable, and every claim has a source URL.
+- A knowledge pack (`llms.txt`, a full-text bundle, and RAG JSONL) from a crawl, with no model and no credits.
 - Everything stays on your machine.
 - Free structured reading for Reddit, RSS, skelbiu.lt and autoplius.lt, with robots.txt respected and seller phone numbers never extracted.
 - Token-budgeted reading and LLM-free extraction, which cuts agent cost.
 
 ## Sources
 
-firecrawl.dev/pricing and docs.firecrawl.dev (billing, change tracking, agent, MCP), watercrawl.dev and github.com/watercrawl/watercrawl-mcp, docs.crawl4ai.com (proxy-security, adaptive-crawling), jina.ai/reader, spider.cloud pricing, scrapegraphai.com pricing, apify.com pricing.
+firecrawl.dev/pricing and docs.firecrawl.dev (billing, change tracking, agent, MCP, and the LLMs.txt migration at docs.firecrawl.dev/migrating-from-llmstxt, read 29 November 2026), watercrawl.dev and github.com/watercrawl/watercrawl-mcp, docs.crawl4ai.com (proxy-security, adaptive-crawling), jina.ai/reader, spider.cloud pricing, scrapegraphai.com pricing, apify.com pricing. The llms.txt comparison for WaterCrawl, Crawl4AI and Jina is "not described" in those same public docs, not a claim that a page could not exist elsewhere.

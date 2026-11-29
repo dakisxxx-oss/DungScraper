@@ -14,7 +14,7 @@ Self-hosted web scraping and crawling for AI agents. One tool turns a URL into M
 - **Public company info.** Business emails with the page where each was found, and job links tagged junior and remote.
 - **Polite.** Respects robots.txt.
 
-Version 0.6.0 adds bring-your-own proxy rotation with health and backoff, concurrent batch scraping with per-host limits, an optional disk cache, best-first/DFS/BFS crawling with URL scorers and filters, a `research` tool that answers a question with cited passages and no model, and self-host API-key rate limits with a usage endpoint (see below). Version 0.5.0 added an MCP banner (`DUNGSCRAPER_BANNER=0` turns it off), CSS/XPath extraction with no LLM (`extract-css`, `/v1/extract/css`, MCP `extract_fields`), query-focused reading under a token budget (`focus`, `/v1/focus`, MCP `read_focused`), a Jina-style reader at `GET /r/<url>`, Firecrawl-style metadata names and format aliases on `/v1/scrape`, and `dungscraper doctor`. Version 0.4.0 added structured reading of skelbiu.lt and autoplius.lt, a `watch` tool for new ads and price changes, and JSON-LD / OpenGraph data on any page. Version 0.3.2 keeps the 0.2.0 contacts and jobs tools, reads Reddit with no API key, and waits through "preparing your page" interstitials that set a cookie and reload.
+Version 0.7.0 adds `knowledge`: crawl a site into an llms.txt index, a full-text bundle, and RAG JSONL, with no model (see below). Version 0.6.0 adds bring-your-own proxy rotation with health and backoff, concurrent batch scraping with per-host limits, an optional disk cache, best-first/DFS/BFS crawling with URL scorers and filters, a `research` tool that answers a question with cited passages and no model, and self-host API-key rate limits with a usage endpoint (see below). Version 0.5.0 added an MCP banner (`DUNGSCRAPER_BANNER=0` turns it off), CSS/XPath extraction with no LLM (`extract-css`, `/v1/extract/css`, MCP `extract_fields`), query-focused reading under a token budget (`focus`, `/v1/focus`, MCP `read_focused`), a Jina-style reader at `GET /r/<url>`, Firecrawl-style metadata names and format aliases on `/v1/scrape`, and `dungscraper doctor`. Version 0.4.0 added structured reading of skelbiu.lt and autoplius.lt, a `watch` tool for new ads and price changes, and JSON-LD / OpenGraph data on any page. Version 0.3.2 keeps the 0.2.0 contacts and jobs tools, reads Reddit with no API key, and waits through "preparing your page" interstitials that set a cookie and reload.
 
 ## Earlier changes
 
@@ -98,6 +98,26 @@ Entries can be `http://`, `https://`, `socks5://`, `socks5h://`, `socks4://`, or
 dungscraper crawl https://example.com --local --strategy best_first --keywords "pricing,plans" --limit 10 --min-score 0.4 --content-types text/html
 ```
 
+## Knowledge pack
+
+`POST /v1/knowledge`, the `knowledge_pack` MCP tool and `dungscraper knowledge URL` crawl one site and write three files. No model and no API key.
+
+* **llms.txt** follows the [llmstxt.org](https://llmstxt.org/) index: an H1, a blockquote summary, a `Base URL:` line, then H2 sections of markdown links with one-line descriptions. Links are absolute so the file still works when you save it. The `Optional` section is the usual place for legal pages. The spec no longer gives that section a special meaning; it is only a heading.
+* **llms-full.txt** concatenates each page's title, source URL, description and Markdown. Documentation sites publish this name. The llms.txt specification does not define it, and the file says so.
+* **chunks.jsonl** is one JSON object per line: `id`, `url`, `title`, `section`, `heading`, `text`, `token_count`. Token counts are the same character estimate as `chunk` (about four characters per token), not a model tokenizer.
+
+Descriptions come from the page's meta description, then a schema.org JSON-LD description, then the opening paragraph. A title like `Install | Acme Docs` drops the site name when that name is known. Login, cart, account, search, tag, author and feed paths are not fetched unless you pass `skip_boilerplate: false` or you start the crawl on that URL.
+
+`render` defaults to `auto` (HTTP, then a browser when the page is a script shell). `http` skips the browser. `limit` defaults to 20 and is at most 100. Each page's text in the bundle and the JSONL is capped at `max_page_chars` (default 40000). On the public demo, anonymous calls are still capped at `anon_max_pages` (5) and the per-IP rate limit. The MCP tool may truncate `llms_full_txt` and `chunks_jsonl` at 32000 characters. It then sets `llms_full_truncated` or `chunks_jsonl_truncated`, keeps the original length in `llms_full_chars` or `chunks_jsonl_chars`, and adds a warning. The REST response and `dungscraper knowledge --out DIR` are the full text within the page cap.
+
+```bash
+dungscraper knowledge https://example.com --out ./pack --limit 20
+curl -s http://127.0.0.1:8741/v1/knowledge -H 'content-type: application/json' \
+  -d '{"url":"https://example.com","limit":20,"render":"http"}'
+```
+
+An MCP client calls `knowledge_pack` with `url` and, optionally, `limit`, `max_depth`, `render`, `max_tokens`, `include_paths`, `exclude_paths`, `strategy` and `keywords`.
+
 ## Research
 
 `POST /v1/research`, the `research` MCP tool and `dungscraper research "question"` need no model. They search (keyless DuckDuckGo, or Brave/Serper/SearXNG when configured), fetch the top pages, and follow the most promising links on pages that mention enough of your words. They stop at `maxPages` (default 8) or `maxSeconds` (default 60). Every section of every page is then ranked together with BM25, and the best passages come back with their source, plus a brief with numbered citations. Link lists, share buttons and similar page chrome are filtered out.
@@ -152,6 +172,7 @@ Health check: `GET /health` (no API key required).
 | `POST /v1/batch/scrape` | Up to 200 URLs with `concurrency`, `perHostConcurrency` and `delay` (ms between starts on one site). A failure on one URL does not fail the batch. |
 | `POST /v1/crawl` | A site, with depth, limit, `strategy` (`bfs`, `dfs`, `best_first`), link scoring, path and content-type filters, sitemap, robots.txt, dedupe, and an optional webhook. |
 | `POST /v1/research` | A question in, ranked passages with source URLs and a cited brief out. No model needed. |
+| `POST /v1/knowledge` | A site in, `llms.txt`, `llms-full.txt` and `chunks.jsonl` out. No model needed. |
 | `GET /v1/usage` | Requests made with your API key and what is left of its rate limit. |
 | `GET /v1/crawl/{id}` | Poll a crawl. `DELETE` cancels it. |
 | `POST /v1/map` | URLs from sitemaps plus links. `render=browser` reads JavaScript navigation. |
@@ -379,7 +400,7 @@ dungscraper install-claude --launcher pipx --dry-run
 
 The API also serves streamable HTTP at `http://127.0.0.1:8741/mcp`. Send the same bearer token you use for the REST API when auth is on.
 
-Tools: `scrape`, `batch_scrape`, `crawl`, `crawl_status`, `map_site`, `search_web`, `extract`, `chunk_text`, `reddit`, `read_feed`, `find_contacts_tool`, `find_jobs_tool`.
+Tools: `scrape`, `batch_scrape`, `crawl`, `crawl_status`, `map_site`, `search_web`, `research`, `knowledge_pack`, `extract`, `chunk_text`, `reddit`, `read_feed`, `watch_page_tool`, `read_focused`, `extract_fields`, `find_contacts_tool`, `find_jobs_tool`.
 
 `reddit` reads a subreddit, post, search, or user with no API key. `read_feed` reads RSS or Atom. `find_contacts_tool` and `find_jobs_tool` are the 0.2.0 company tools. `scrape` returns at most 12,000 characters of markdown. The `truncation` object has `next_offset`; call again with that `offset` for the next slice. When the page has headings, `outline` lists each one with the offset to jump there. Crawl pages and batch results are clipped the same way so a long site does not fill the model context. `examples/cursor.mcp.json` shows the Cursor stdio entry.
 
@@ -499,6 +520,7 @@ Unit tests cover extraction, chunking, simhash, robots, sitemaps, SSRF checks, s
 - Rate-limit and usage counters are in memory, per process. They reset on restart and are not shared between replicas.
 - The Docker files and the Render, Fly and Railway templates were written and checked for consistency, but not deployed from this repository's CI.
 - Crawl scoring is heuristic (keywords in link text and URL, depth, years in the URL, same-site). It is not a learned ranker.
+- Knowledge-pack descriptions are the page's meta description, schema.org description, or opening paragraph. They are not a written abstract. Links point at the HTML pages that were crawled, not at separate Markdown URLs. `llms-full.txt` is a bundle convention, not part of the llms.txt specification. JavaScript-only pages need `render` of `auto` or `browser`.
 
 ## License
 

@@ -2,10 +2,10 @@
 
 <p align="center">
 <a href="https://pypi.org/project/dungscraper/"><img alt="PyPI" src="https://img.shields.io/pypi/v/dungscraper"></a>
-<img alt="version" src="https://img.shields.io/badge/version-0.6.0-2dd4bf">
+<img alt="version" src="https://img.shields.io/badge/version-0.7.0-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
-<img alt="tests" src="https://img.shields.io/badge/tests-219%20passing-22c55e">
+<img alt="tests" src="https://img.shields.io/badge/tests-229%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
 </p>
@@ -33,7 +33,7 @@ Add it to Claude Desktop, Cursor or any MCP client:
 
 For Claude Desktop, `dungscraper install-claude` writes that entry for you. Then ask your agent to read a page.
 
-> **Your agent will say it is using DungScraper.** Every tool result starts with `🦴 DungScraper v0.6.0 · <tool> · <tier> · <ms>`, and the tool descriptions tell the agent to mention it. Set `DUNGSCRAPER_BANNER=0` to turn the line off.
+> **Your agent will say it is using DungScraper.** Every tool result starts with `🦴 DungScraper v0.7.0 · <tool> · <tier> · <ms>`, and the tool descriptions tell the agent to mention it. Set `DUNGSCRAPER_BANNER=0` to turn the line off.
 
 ## Try the free public API (no signup)
 
@@ -54,6 +54,7 @@ Or `POST /v1/scrape` with `{"url":"https://example.com"}` and no Authorization h
 | **Clean Markdown** | Main content with tables, code and links. HTTP first, a real browser when the page needs JavaScript. |
 | **Token-budget reading** | `read_focused` ranks sections by your question (BM25) and returns only what fits. The demo above sends 278 tokens instead of 12,069. |
 | **Extraction with no LLM** | `extract_fields` takes a CSS or XPath schema, with lists and nesting, and returns JSON. Fast, free and repeatable. |
+| **Knowledge pack** | `knowledge` crawls a site into `llms.txt` (the [llmstxt.org](https://llmstxt.org/) index), `llms-full.txt` (the page Markdown in one file; a documentation-site convention, not part of that spec), and `chunks.jsonl` for RAG. Descriptions come from the meta description, schema.org JSON-LD, or the opening paragraph. No model and no API key. Links are the pages that were read. |
 | **Research with citations** | `research` searches, reads the top pages, follows promising links within a page and time budget, and returns ranked passages with source URLs and a cited brief. No LLM needed. Add your own OpenAI or Anthropic key for a written answer. |
 | **Deep crawl strategies** | `bfs`, `dfs` or `best_first` crawling. Links are scored by keywords in the text and URL, depth, freshness and same-site authority. Include/exclude patterns, content-type filter, `min_score`. |
 | **Proxies and scale** | Bring your own proxies (HTTP or SOCKS) with per-site stickiness, health tracking, backoff, and retry on 403/429 with the next proxy, on both the HTTP and browser paths. Batch scrape up to 200 URLs with global and per-host limits and spacing. Optional disk cache. |
@@ -82,6 +83,7 @@ Based on each project's public docs, November 2026. Pricing changes, so check th
 | Reddit with no key, local classifieds | **Yes** | No | No | No | No |
 | Proxy rotation and scale | **Yes (bring your own proxies)** | Yes, managed | Yes (bring your own) | Yes (proxy management) | Hosted |
 | Autonomous research agent | **Yes (retrieval with citations, no LLM; optional LLM answer)** | Yes (LLM agent, credits) | Partial (adaptive crawling) | No | No |
+| llms.txt knowledge pack | **Yes. Index, full-text bundle, and RAG JSONL. No model.** | v1 `/llmstxt` shuts down 10 Dec 2026. After that the docs say to build the file from map and batch scrape. The old generator used a model for titles. | No | No | No |
 | Deep-crawl scoring strategies | **Yes (bfs, dfs, best-first, 4 scorers)** | Path filters and depth | Yes (more scorers and filters) | No | No |
 | Hosted option | **Yes (free public demo, or self-host with Docker)** | Yes | Cloud and Docker | Yes | Yes |
 
@@ -96,13 +98,15 @@ Where it loses, plainly:
 
 ## MCP tools
 
-`scrape` · `batch_scrape` · `crawl` · `crawl_status` · `map_site` · `search_web` · `research` · `extract` · `chunk_text` · `reddit` · `read_feed` · `watch_page_tool` · `read_focused` · `extract_fields` · `find_contacts_tool` · `find_jobs_tool`
+`scrape` · `batch_scrape` · `crawl` · `crawl_status` · `map_site` · `search_web` · `research` · `knowledge_pack` · `extract` · `chunk_text` · `reddit` · `read_feed` · `watch_page_tool` · `read_focused` · `extract_fields` · `find_contacts_tool` · `find_jobs_tool`
 
 ```bash
 dungscraper scrape https://example.com --local          # Markdown
 dungscraper focus https://en.wikipedia.org/wiki/Web_scraping "is it legal" --max-tokens 300
 dungscraper extract-css https://news.ycombinator.com --schema '{"baseSelector":"tr.athing","title":".titleline > a"}'
 dungscraper research "How does BM25 ranking work?" --max-pages 5
+dungscraper knowledge https://example.com --out ./pack --limit 20
+curl -s http://127.0.0.1:8741/v1/knowledge -H 'content-type: application/json' -d '{"url":"https://example.com","limit":20}'
 dungscraper crawl https://example.com --local --strategy best_first --keywords "pricing,plans" --limit 10
 dungscraper batch https://example.com https://example.org --concurrency 4 --per-host 1 --delay-ms 500
 DUNGSCRAPER_PROXIES="http://user:pass@proxy1:8080,socks5://proxy2:1080" dungscraper scrape https://example.com --local
