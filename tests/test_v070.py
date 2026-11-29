@@ -46,8 +46,8 @@ def _pack(pages: list[PackSource], **kwargs) -> dict:
     return assemble_pack(pages, seed_url=pages[0].url, **kwargs)
 
 
-def test_version_is_070():
-    assert __version__ == "0.7.0"
+def test_version_is_071():
+    assert __version__ == "0.7.1"
 
 
 def test_sections_follow_path_and_title():
@@ -418,7 +418,10 @@ def test_knowledge_json_stdout_stays_json_when_files_are_written(tmp_path, monke
         "title": "Example",
     }
 
+    calls = {"n": 0}
+
     async def fake(_request):
+        calls["n"] += 1
         return pack
 
     monkeypatch.setattr("dungscraper.cli.local_knowledge", fake)
@@ -431,9 +434,12 @@ def test_knowledge_json_stdout_stays_json_when_files_are_written(tmp_path, monke
     parsed = json.loads(result.stdout)
     assert parsed["title"] == "Example"
     assert "wrote " not in result.stdout
+    assert "1 page" not in result.stdout
     assert "wrote " in result.stderr
+    assert "1 page, 1 chunk" in result.stderr
     assert (out / "llms.txt").read_text(encoding="utf-8") == "# Example\n"
     assert (out / "chunks.jsonl").read_text(encoding="utf-8").startswith("{")
+    assert calls["n"] == 1
 
     blocked = tmp_path / "not-a-directory"
     blocked.write_text("x", encoding="utf-8")
@@ -444,6 +450,73 @@ def test_knowledge_json_stdout_stays_json_when_files_are_written(tmp_path, monke
     assert failed.exit_code == 1
     assert "Could not write the knowledge pack" in failed.output
     assert "Traceback" not in failed.output
+    # A bad directory fails before the crawl, so the site is not fetched.
+    assert calls["n"] == 1
+
+
+def test_knowledge_pack_non_json_includes_status_and_snippet(monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from dungscraper.mcp_server import build_mcp, non_json_tool_message
+    from dungscraper.services import current, shutdown
+
+    clipped = non_json_tool_message(503, "bad gateway " + ("x" * 400))
+    assert clipped.startswith("DungScraper API returned non-JSON text (HTTP 503): bad gateway ")
+    assert clipped.endswith("…")
+    assert len(clipped) < 280
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            data = b"<html>bad gateway</html>"
+            self.send_response(503)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *_args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    monkeypatch.setenv("DUNGSCRAPER_BASE_URL", f"http://{host}:{port}")
+    monkeypatch.delenv("DUNGSCRAPER_API_KEY", raising=False)
+    monkeypatch.setenv("DUNGSCRAPER_BANNER", "0")
+
+    async def call():
+        if current() is not None:
+            await shutdown(current())
+        mcp = build_mcp()
+        try:
+            result = await mcp.call_tool(
+                "knowledge_pack",
+                {"url": "https://example.com", "limit": 1, "use_sitemap": False, "delay_ms": 0},
+            )
+        finally:
+            if current() is not None:
+                await shutdown(current())
+        return result
+
+    try:
+        try:
+            result = asyncio.run(call())
+        except ToolError as exc:
+            text = str(exc)
+        else:
+            errored = bool(getattr(result, "isError", False) or getattr(result, "is_error", False))
+            text = result.content[0].text if hasattr(result, "content") else str(result)
+            assert errored or "HTTP 503" in text
+        assert "HTTP 503" in text
+        assert "bad gateway" in text
+        assert "Traceback" not in text
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_knowledge_blocks_private_urls_when_the_server_says_so():

@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -84,6 +85,24 @@ def _echo_error(exc: Exception) -> None:
 
 def _dump(data) -> str:
     return json.dumps(data, indent=2, default=str, ensure_ascii=False)
+
+
+def _prepare_output_dir(out: str) -> Path:
+    """Create the pack directory and prove it is writable before any crawl starts."""
+    directory = Path(out)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        if not directory.is_dir():
+            raise OSError(f"{out} is not a directory")
+        handle, probe = tempfile.mkstemp(prefix=".dungscraper-write-", dir=directory)
+        os.close(handle)
+        os.unlink(probe)
+    except OSError as exc:
+        raise DungScraperError(
+            "file_error",
+            f"Could not write the knowledge pack to {out}: {exc}",
+        ) from exc
+    return directory
 
 
 def _csv_line(values: list[str]) -> str:
@@ -489,6 +508,11 @@ def knowledge(
     def _csv(value: str) -> list[str]:
         return [part.strip() for part in value.split(",") if part.strip()]
 
+    def _note(message: str) -> None:
+        # --json keeps stdout parseable. The wrote-file lines go to stderr.
+        typer.echo(message, err=as_json)
+
+    directory: Path | None = None
     try:
         request = KnowledgeRequest(
             url=url,
@@ -504,23 +528,19 @@ def knowledge(
             use_sitemap=sitemap,
             respect_robots=respect_robots,
         )
+        if out:
+            directory = _prepare_output_dir(out)
         data = asyncio.run(local_knowledge(request))
     except (DungScraperError, ValidationError) as exc:
         _echo_error(exc if isinstance(exc, DungScraperError) else DungScraperError("invalid_request", str(exc)))
         return
-    def _note(message: str) -> None:
-        # --json keeps stdout parseable. The wrote-file lines go to stderr.
-        typer.echo(message, err=as_json)
-
-    if out:
-        directory = Path(out)
+    if directory is not None:
         files = {
             "llms.txt": data["llms_txt"],
             "llms-full.txt": data["llms_full_txt"],
             "chunks.jsonl": data["chunks_jsonl"],
         }
         try:
-            directory.mkdir(parents=True, exist_ok=True)
             for name, text in files.items():
                 path = directory / name
                 path.write_text(text, encoding="utf-8")

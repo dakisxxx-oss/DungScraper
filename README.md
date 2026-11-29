@@ -2,10 +2,10 @@
 
 <p align="center">
 <a href="https://pypi.org/project/dungscraper/"><img alt="PyPI" src="https://img.shields.io/pypi/v/dungscraper"></a>
-<img alt="version" src="https://img.shields.io/badge/version-0.7.0-2dd4bf">
+<img alt="version" src="https://img.shields.io/badge/version-0.7.1-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
-<img alt="tests" src="https://img.shields.io/badge/tests-229%20passing-22c55e">
+<img alt="tests" src="https://img.shields.io/badge/tests-230%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
 </p>
@@ -33,7 +33,7 @@ Add it to Claude Desktop, Cursor or any MCP client:
 
 For Claude Desktop, `dungscraper install-claude` writes that entry for you. Then ask your agent to read a page.
 
-> **Your agent will say it is using DungScraper.** Every tool result starts with `🦴 DungScraper v0.7.0 · <tool> · <tier> · <ms>`, and the tool descriptions tell the agent to mention it. Set `DUNGSCRAPER_BANNER=0` to turn the line off.
+> **Your agent will say it is using DungScraper.** Every tool result starts with `🦴 DungScraper v0.7.1 · <tool> · <tier> · <ms>`, and the tool descriptions tell the agent to mention it. Set `DUNGSCRAPER_BANNER=0` to turn the line off.
 
 ## Try the free public API (no signup)
 
