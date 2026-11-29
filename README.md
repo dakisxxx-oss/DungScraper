@@ -5,7 +5,7 @@
 <img alt="version" src="https://img.shields.io/badge/version-0.7.0-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
-<img alt="tests" src="https://img.shields.io/badge/tests-228%20passing-22c55e">
+<img alt="tests" src="https://img.shields.io/badge/tests-229%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
 </p>

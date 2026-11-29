@@ -18,6 +18,8 @@ Same feature on all three surfaces:
 - `POST /v1/knowledge`
 - `dungscraper knowledge URL --out ./pack`
 
+`dungscraper knowledge --json` prints only JSON on stdout. With `--out`, the wrote-file lines go to stderr. A directory that cannot be created is reported as an error instead of a traceback.
+
 `render` defaults to `auto`. Pass `http` to skip the browser. Anonymous calls on a public server still use the per-IP rate limit and the anonymous page cap. A long MCP result may truncate the full text and the JSONL at 32,000 characters and says so. The REST response and `--out` are the full text, with each page capped at `max_page_chars` (default 40,000).
 
 ### Dependencies

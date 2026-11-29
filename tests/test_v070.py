@@ -408,6 +408,44 @@ def test_anonymous_knowledge_is_capped_and_rate_limited(monkeypatch):
         assert captured["limit"] == 50
 
 
+def test_knowledge_json_stdout_stays_json_when_files_are_written(tmp_path, monkeypatch):
+    pack = {
+        "llms_txt": "# Example\n",
+        "llms_full_txt": "# Example\n\nbody\n",
+        "chunks_jsonl": "{\"id\":0}\n",
+        "page_count": 1,
+        "chunk_count": 1,
+        "title": "Example",
+    }
+
+    async def fake(_request):
+        return pack
+
+    monkeypatch.setattr("dungscraper.cli.local_knowledge", fake)
+    out = tmp_path / "pack"
+    result = CliRunner().invoke(
+        cli_app,
+        ["knowledge", "https://example.com", "--limit", "1", "--json", "--out", str(out), "--no-sitemap"],
+    )
+    assert result.exit_code == 0, result.output
+    parsed = json.loads(result.stdout)
+    assert parsed["title"] == "Example"
+    assert "wrote " not in result.stdout
+    assert "wrote " in result.stderr
+    assert (out / "llms.txt").read_text(encoding="utf-8") == "# Example\n"
+    assert (out / "chunks.jsonl").read_text(encoding="utf-8").startswith("{")
+
+    blocked = tmp_path / "not-a-directory"
+    blocked.write_text("x", encoding="utf-8")
+    failed = CliRunner().invoke(
+        cli_app,
+        ["knowledge", "https://example.com", "--limit", "1", "--out", str(blocked), "--no-sitemap"],
+    )
+    assert failed.exit_code == 1
+    assert "Could not write the knowledge pack" in failed.output
+    assert "Traceback" not in failed.output
+
+
 def test_knowledge_blocks_private_urls_when_the_server_says_so():
     s = settings(api_keys="owner-key", allow_anonymous=True, allow_private_networks=False)
     with TestClient(create_app(s)) as client:

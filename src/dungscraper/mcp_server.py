@@ -530,7 +530,11 @@ def build_mcp() -> MCPServer:
             return data.model_dump(mode="json")
 
         raw = await _dispatch("POST", "/v1/knowledge", body.model_dump(mode="json"), local)
-        return _dump(clip_pack_text(json.loads(raw)))
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ToolError("DungScraper returned a non-JSON knowledge pack.") from exc
+        return _dump(clip_pack_text(payload))
 
     @mcp.tool(description=(
         "Research a question across the web and get a cited brief, with no LLM needed. Searches (keyless DuckDuckGo by default), "

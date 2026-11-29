@@ -477,7 +477,7 @@ def knowledge(
     delay_ms: int = typer.Option(250, "--delay-ms", min=0, max=60000),
     sitemap: bool = typer.Option(True, "--sitemap/--no-sitemap"),
     respect_robots: bool = typer.Option(True, "--respect-robots/--ignore-robots"),
-    as_json: bool = typer.Option(False, "--json", help="Print the full JSON result."),
+    as_json: bool = typer.Option(False, "--json", help="Print the full JSON result on stdout. File notes go to stderr."),
 ) -> None:
     """Crawl URL into an llms.txt knowledge pack. No model and no API key.
 
@@ -508,21 +508,29 @@ def knowledge(
     except (DungScraperError, ValidationError) as exc:
         _echo_error(exc if isinstance(exc, DungScraperError) else DungScraperError("invalid_request", str(exc)))
         return
+    def _note(message: str) -> None:
+        # --json keeps stdout parseable. The wrote-file lines go to stderr.
+        typer.echo(message, err=as_json)
+
     if out:
         directory = Path(out)
-        directory.mkdir(parents=True, exist_ok=True)
         files = {
             "llms.txt": data["llms_txt"],
             "llms-full.txt": data["llms_full_txt"],
             "chunks.jsonl": data["chunks_jsonl"],
         }
-        for name, text in files.items():
-            path = directory / name
-            path.write_text(text, encoding="utf-8")
-            typer.echo(f"wrote {path}")
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            for name, text in files.items():
+                path = directory / name
+                path.write_text(text, encoding="utf-8")
+                _note(f"wrote {path}")
+        except OSError as exc:
+            _echo_error(DungScraperError("file_error", f"Could not write the knowledge pack to {out}: {exc}"))
+            return
         pages = data["page_count"]
         chunks = data["chunk_count"]
-        typer.echo(f"{pages} page{'' if pages == 1 else 's'}, {chunks} chunk{'' if chunks == 1 else 's'}")
+        _note(f"{pages} page{'' if pages == 1 else 's'}, {chunks} chunk{'' if chunks == 1 else 's'}")
     if as_json:
         typer.echo(_dump(data))
     elif not out:
