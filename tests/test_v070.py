@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 
 from fastapi.testclient import TestClient
@@ -453,20 +454,51 @@ def test_knowledge_json_stdout_stays_json_when_files_are_written(tmp_path, monke
     # A bad directory fails before the crawl, so the site is not fetched.
     assert calls["n"] == 1
 
+    occupied = tmp_path / "occupied"
+    occupied.mkdir()
+    (occupied / "llms.txt").mkdir()
+    occupied_run = CliRunner().invoke(
+        cli_app,
+        ["knowledge", "https://example.com", "--limit", "1", "--out", str(occupied), "--no-sitemap"],
+    )
+    assert occupied_run.exit_code == 1
+    assert "not a file" in occupied_run.output
+    assert calls["n"] == 1
+
+    if os.name == "posix":
+        frozen = tmp_path / "frozen"
+        frozen.mkdir()
+        locked = frozen / "chunks.jsonl"
+        locked.write_text("old\n", encoding="utf-8")
+        locked.chmod(0o444)
+        frozen_run = CliRunner().invoke(
+            cli_app,
+            ["knowledge", "https://example.com", "--limit", "1", "--out", str(frozen), "--no-sitemap"],
+        )
+        locked.chmod(0o644)
+        assert frozen_run.exit_code == 1, frozen_run.output
+        assert "Could not write the knowledge pack" in frozen_run.output
+        assert calls["n"] == 1
+        assert locked.read_text(encoding="utf-8") == "old\n"
+
 
 def test_knowledge_pack_non_json_includes_status_and_snippet(monkeypatch):
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+    import pytest
     from mcp.server.mcpserver.exceptions import ToolError
 
-    from dungscraper.mcp_server import build_mcp, non_json_tool_message
+    from dungscraper.mcp_server import build_mcp, non_json_tool_message, non_object_tool_message
     from dungscraper.services import current, shutdown
 
     clipped = non_json_tool_message(503, "bad gateway " + ("x" * 400))
     assert clipped.startswith("DungScraper API returned non-JSON text (HTTP 503): bad gateway ")
     assert clipped.endswith("…")
     assert len(clipped) < 280
+    null_message = non_object_tool_message(200, "null")
+    assert null_message == "DungScraper API returned JSON that is not an object (HTTP 200): null"
+    assert "non-JSON" not in null_message
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
@@ -517,6 +549,36 @@ def test_knowledge_pack_non_json_includes_status_and_snippet(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+    class NullHandler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            data = b"null"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *_args):
+            return
+
+    null_server = ThreadingHTTPServer(("127.0.0.1", 0), NullHandler)
+    null_thread = threading.Thread(target=null_server.serve_forever, daemon=True)
+    null_thread.start()
+    null_host, null_port = null_server.server_address
+    monkeypatch.setenv("DUNGSCRAPER_BASE_URL", f"http://{null_host}:{null_port}")
+    try:
+        from dungscraper.mcp_server import _remote
+
+        with pytest.raises(ToolError) as caught:
+            asyncio.run(_remote("POST", "/v1/knowledge", {"url": "https://example.com"}))
+        null_text = str(caught.value)
+        assert "HTTP 200" in null_text
+        assert "not an object" in null_text
+        assert "non-JSON" not in null_text
+    finally:
+        null_server.shutdown()
+        null_server.server_close()
 
 
 def test_knowledge_blocks_private_urls_when_the_server_says_so():

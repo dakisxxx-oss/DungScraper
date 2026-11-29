@@ -97,6 +97,15 @@ def _prepare_output_dir(out: str) -> Path:
         handle, probe = tempfile.mkstemp(prefix=".dungscraper-write-", dir=directory)
         os.close(handle)
         os.unlink(probe)
+        # A writable directory can still hold a read-only llms.txt. Check the files we will replace.
+        for name in ("llms.txt", "llms-full.txt", "chunks.jsonl"):
+            path = directory / name
+            if not path.exists():
+                continue
+            if not path.is_file():
+                raise OSError(f"{path} is not a file")
+            with path.open("r+b"):
+                pass
     except OSError as exc:
         raise DungScraperError(
             "file_error",
