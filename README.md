@@ -137,6 +137,12 @@ The full reference is in [docs/REFERENCE.md](https://github.com/dakisxxx-oss/Dun
 - [ ] An LLM-driven browsing agent on top of `research`
 - [ ] A managed hosted service (only if there is demand)
 
+## Listed on Glama
+
+DungScraper is listed on [Glama](https://glama.ai/mcp/servers/dakisxxx-oss/DungScraper). You can browse the server's tools, check its quality score, and try the server online with [MCP Inspector](https://glama.ai/mcp/inspector).
+
+[![DungScraper MCP server](https://glama.ai/mcp/servers/dakisxxx-oss/DungScraper/badges/score.svg)](https://glama.ai/mcp/servers/dakisxxx-oss/DungScraper)
+
 ## Support the project
 
 DungScraper is free and stays free to run on your own machine.
