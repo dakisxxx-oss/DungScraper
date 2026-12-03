@@ -1,6 +1,8 @@
-"""The visible "DungScraper was used" line on every MCP tool result.
+"""Optional "DungScraper was used" line on MCP tool results.
 
-Set DUNGSCRAPER_BANNER=0 (or false/off/no) to turn it off.
+Off unless DUNGSCRAPER_BANNER is 1, true, on, or yes, or `dungscraper mcp --banner`
+sets that variable. The line is prepended to the tool result text. It is not
+written to stdout or stderr, so an MCP stdio session stays JSON-RPC on stdout.
 """
 
 from __future__ import annotations
@@ -13,12 +15,22 @@ import time
 
 from dungscraper import __version__
 
-_OFF = {"0", "false", "off", "no", ""}
+_ON = {"1", "true", "on", "yes"}
 
 
 def banner_enabled() -> bool:
     value = os.environ.get("DUNGSCRAPER_BANNER")
-    return True if value is None else value.strip().lower() not in _OFF
+    if value is None:
+        return False
+    return value.strip().lower() in _ON
+
+
+def apply_banner_override(enabled: bool | None) -> None:
+    """Let a CLI flag win over the environment. None leaves the variable alone."""
+    if enabled is True:
+        os.environ["DUNGSCRAPER_BANNER"] = "1"
+    elif enabled is False:
+        os.environ["DUNGSCRAPER_BANNER"] = "0"
 
 
 def format_banner(tool: str, tier: str, ms: int) -> str:

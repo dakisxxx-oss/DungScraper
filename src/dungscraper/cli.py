@@ -213,14 +213,26 @@ def mcp(
     transport: str = typer.Option("stdio", help="stdio or streamable-http"),
     host: str = typer.Option("127.0.0.1"),
     port: int = typer.Option(8765),
+    banner: Optional[bool] = typer.Option(
+        None,
+        "--banner/--no-banner",
+        help=(
+            "Prepend the promotional line to each tool result. Off by default. "
+            "DUNGSCRAPER_BANNER=1 (true, on, or yes) also turns it on. "
+            "--no-banner forces it off. The line is part of the tool result, not a write to stdout."
+        ),
+    ),
 ) -> None:
     """Run the MCP server over stdio. No API process or Docker is required.
 
     Set DUNGSCRAPER_BASE_URL only when a DungScraper server is already running
     and this process should call it instead of fetching itself.
+    Nothing is printed before the MCP session: stdio stdout is the JSON-RPC stream.
     """
+    from dungscraper.banner import apply_banner_override
     from dungscraper.mcp_server import build_mcp
 
+    apply_banner_override(banner)
     server = build_mcp()
     if transport == "stdio":
         server.run("stdio")
@@ -463,7 +475,13 @@ def doctor() -> None:
         ("Python", platform.python_version(), sys.version_info >= (3, 11)),
         ("Browser (Chromium, Chrome or Edge)", "found" if browser_ok else "missing: JavaScript pages will fail. Install Chrome or Edge, or run: python -m playwright install chromium", browser_ok),
         ("MCP server", "dungscraper mcp", True),
-        ("Banner in tool results", "on (DUNGSCRAPER_BANNER=0 turns it off)" if banner_enabled() else "off", True),
+        (
+            "Banner in tool results",
+            "on (DUNGSCRAPER_BANNER or dungscraper mcp --banner)"
+            if banner_enabled()
+            else "off (DUNGSCRAPER_BANNER=1 or dungscraper mcp --banner turns it on)",
+            True,
+        ),
         ("Watch snapshots", str(data_dir(settings)), True),
         ("Proxies", _proxy_summary(settings), True),
         ("Cache", f"disk at {settings.cache_dir}" if settings.cache_dir else "memory (set DUNGSCRAPER_CACHE_DIR for disk)", True),

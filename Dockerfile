@@ -1,5 +1,9 @@
 FROM python:3.12-slim-bookworm
 
+# Ownership marker for the official MCP Registry. Does not change the default command,
+# which stays the HTTP API. Registry clients pass `dungscraper mcp` to select stdio.
+LABEL io.modelcontextprotocol.server.name="io.github.dakisxxx-oss/dungscraper"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \

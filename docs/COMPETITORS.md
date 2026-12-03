@@ -2,6 +2,14 @@
 
 Notes from public docs and pricing pages, read in November 2026. Pricing changes often, so check the source before you decide. Items marked "(general knowledge)" were not re-checked.
 
+## Update, 3 December 2026: Firecrawl Local
+
+Firecrawl Local is a Rust binary in the Firecrawl repository (`apps/local`). Its docs describe scrape since 18 November 2026 and crawl since 2 December 2026. It scrapes, crawls, and maps on the machine, serves the Firecrawl v2 API on localhost, and runs MCP with `firecrawl-local mcp`. Local scrape, crawl, map, and batch scrape need no API key. Search and the other MCP tools go to Firecrawl Cloud unless `FIRECRAWL_CLOUD=off`. Keyless cloud search is rate-limited. The `mcp` command runs the `firecrawl-mcp` npm package, so MCP needs Node.js 22 or newer. Local scrapes skip the `json` and `summary` formats.
+
+The Firecrawl Local quickstart, read on 3 December 2026, does not describe an llms.txt knowledge pack, a cited research brief, CSS or XPath extraction, or BM25 reading under a token budget. DungScraper does those without a model. "Not described" means not on that page, not that no other Firecrawl page could mention them.
+
+Two neighbours, same day. Crawl4AI Cloud (`https://api.crawl4ai.com/mcp`) is a hosted MCP and needs an API key. That is a different product from the open-source Crawl4AI library, which runs locally and has query-focused markdown and CSS extraction. Scrapling (`scrapling mcp`, after `pip install "scrapling[ai]"`) is a local MCP server for HTTP fetching and stealth browsers. Its MCP guide lists those request and browser tools and does not describe an llms.txt pack or a cited research brief.
+
 ## Summary
 
 | Tool | Model | Cost | Strength | Weakness for an agent user |
@@ -71,4 +79,4 @@ Descriptions come from the meta description, schema.org JSON-LD, or the opening 
 
 ## Sources
 
-firecrawl.dev/pricing and docs.firecrawl.dev (billing, change tracking, agent, MCP, and the LLMs.txt migration at docs.firecrawl.dev/migrating-from-llmstxt, read 29 November 2026), watercrawl.dev and github.com/watercrawl/watercrawl-mcp, docs.crawl4ai.com (proxy-security, adaptive-crawling), jina.ai/reader, spider.cloud pricing, scrapegraphai.com pricing, apify.com pricing. The llms.txt comparison for WaterCrawl, Crawl4AI and Jina is "not described" in those same public docs, not a claim that a page could not exist elsewhere.
+firecrawl.dev/pricing and docs.firecrawl.dev (billing, change tracking, agent, MCP, and the LLMs.txt migration at docs.firecrawl.dev/migrating-from-llmstxt, read 29 November 2026), docs.firecrawl.dev/quickstarts/firecrawl-local and the Firecrawl Local crawl changelog (read 3 December 2026), watercrawl.dev and github.com/watercrawl/watercrawl-mcp, docs.crawl4ai.com (proxy-security, adaptive-crawling) and crawl4ai.com/docs/mcp (hosted MCP, read 3 December 2026), the Scrapling MCP guide (read 3 December 2026), jina.ai/reader, spider.cloud pricing, scrapegraphai.com pricing, apify.com pricing. The llms.txt comparison for WaterCrawl, Crawl4AI and Jina is "not described" in those same public docs, not a claim that a page could not exist elsewhere.

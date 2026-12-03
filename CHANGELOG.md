@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+
+- The promotional `🦴` line on MCP tool results is off unless you opt in. Set `DUNGSCRAPER_BANNER` to `1`, `true`, `on`, or `yes`, or pass `dungscraper mcp --banner`. `--no-banner` forces it off. The line is prepended to the tool result and is not written to stdout, so the stdio transport stays JSON-RPC. Tool descriptions still ask the agent to mention DungScraper.
+- README opening now leads with the local MCP server, the llms.txt knowledge pack, cited research, CSS/XPath extract, and token-budget reading, and compares those with Firecrawl Local.
+- `server.json` is the official MCP Registry manifest (schema `2025-12-11`) for the PyPI package `dungscraper` and the GHCR image `ghcr.io/dakisxxx-oss/dungscraper`. The server name is `io.github.dakisxxx-oss/dungscraper`. The README carries the `mcp-name` marker the registry uses to check PyPI ownership. The Dockerfile sets the OCI label `io.modelcontextprotocol.server.name` for the next image build. This change does not publish to PyPI, GHCR, or the registry.
+
 ## 0.7.1
 
 - `dungscraper knowledge --json` prints only JSON on stdout. The wrote-file and page-count lines go to stderr.

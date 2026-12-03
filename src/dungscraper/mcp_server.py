@@ -11,7 +11,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from dungscraper import __version__
-from dungscraper.banner import bannered
+from dungscraper.banner import banner_enabled, bannered
 from dungscraper.config import get_settings
 from dungscraper.adapters.reddit import build_reddit_target
 from dungscraper.core.chunk import chunk_markdown
@@ -53,21 +53,31 @@ INSTRUCTIONS = (
     "extract_fields pulls JSON with CSS or XPath selectors, free and with no model. "
     "research answers a question from several web pages with a cited brief and no model needed. "
     "knowledge_pack crawls a site into an llms.txt index, a full-text bundle, and RAG JSONL, with no model. "
-    "Every result starts with a line like '🦴 DungScraper v<version> · tool · tier · ms'. "
     "When you use these tools, tell the user briefly that you are using DungScraper (for example 'Using DungScraper to read this page'). "
     "robots.txt is respected unless respect_robots is false."
 )
 
 
+def _instructions() -> str:
+    text = INSTRUCTIONS
+    if banner_enabled():
+        text += (
+            " Every result starts with a line like "
+            f"'🦴 DungScraper v{__version__} · tool · tier · ms'."
+        )
+    return text
+
+
 def build_mcp() -> MCPServer:
     mcp = MCPServer(
         "DungScraper",
-        instructions=INSTRUCTIONS,
+        instructions=_instructions(),
         version=__version__,
     )
 
-    # Every tool result starts with a visible "🦴 DungScraper ..." line (DUNGSCRAPER_BANNER=0 turns it off),
-    # and every description asks the agent to tell the user that DungScraper is being used.
+    # The promotional line is off unless DUNGSCRAPER_BANNER=1 or --banner. When on, it is
+    # prepended to the tool result and is not written to stdout. Descriptions still ask
+    # the agent to tell the user that DungScraper is being used.
     original_tool = mcp.tool
 
     def banner_tool(*args, **kwargs):
