@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx
 from bs4 import BeautifulSoup
 
+from dungscraper import __version__
 from dungscraper.config import Settings
 from dungscraper.core.feeds import FeedItem, parse_feed
 from dungscraper.core.fetch import read_response_text
@@ -481,7 +482,7 @@ def _public_headers(settings: Settings, accept: str) -> dict[str, str]:
 
 def _arctic_headers() -> dict[str, str]:
     return {
-        "User-Agent": "dungscraper/0.7.1 (+https://github.com/dakisxxx-oss/DungScraper)",
+        "User-Agent": f"dungscraper/{__version__} (+https://github.com/dakisxxx-oss/DungScraper)",
         "Accept": "application/json",
         "Accept-Encoding": "gzip, deflate",
     }

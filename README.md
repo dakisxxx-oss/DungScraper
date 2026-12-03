@@ -2,15 +2,26 @@
 
 <p align="center">
 <a href="https://pypi.org/project/dungscraper/"><img alt="PyPI" src="https://img.shields.io/pypi/v/dungscraper"></a>
-<img alt="version" src="https://img.shields.io/badge/version-0.7.1-2dd4bf">
+<img alt="version" src="https://img.shields.io/badge/version-0.7.2-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
-<img alt="tests" src="https://img.shields.io/badge/tests-230%20passing-22c55e">
+<img alt="tests" src="https://img.shields.io/badge/tests-234%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
 </p>
 
-**DungScraper gives AI agents the web.** Scrape, crawl, search, and pull structured data from any page, on your own machine. There is no account, no API key and no per-page bill.
+<!-- mcp-name: io.github.dakisxxx-oss/dungscraper -->
+
+**DungScraper is a local MCP server for the web.** `pip install dungscraper`, then point Claude, Cursor, or any MCP client at `dungscraper mcp`. There is no account and no API key.
+
+A page fetcher is the start. These four run in the same process, with no model and no key:
+
+- **Knowledge pack.** `knowledge` crawls a site into `llms.txt` (the [llmstxt.org](https://llmstxt.org/) index), `llms-full.txt`, and `chunks.jsonl` for retrieval.
+- **Research with citations.** `research` searches, reads the top pages, and returns ranked passages plus a short brief. A written answer is optional and uses your own model key.
+- **Extract with no model.** `extract_fields` turns CSS or XPath selectors into JSON.
+- **Token-budget reading.** `read_focused` ranks sections with BM25 and returns only what fits the limit.
+
+Firecrawl Local also scrapes, crawls, and maps on your machine, and those local routes need no API key. DungScraper is the one to install when you want the four tools above from one `pip install`, with no Node.js runtime. The comparison below is features, checked against public docs, not a speed claim.
 
 <p align="center"><img src="https://raw.githubusercontent.com/dakisxxx-oss/DungScraper/main/docs/demo.svg" alt="terminal demo" width="100%"></p>
 
@@ -33,7 +44,7 @@ Add it to Claude Desktop, Cursor or any MCP client:
 
 For Claude Desktop, `dungscraper install-claude` writes that entry for you. Then ask your agent to read a page.
 
-> **Your agent will say it is using DungScraper.** Every tool result starts with `🦴 DungScraper v0.7.1 · <tool> · <tier> · <ms>`, and the tool descriptions tell the agent to mention it. Set `DUNGSCRAPER_BANNER=0` to turn the line off.
+Tool descriptions ask the agent to mention DungScraper. The promotional `🦴 DungScraper v<version> · <tool> · <tier> · <ms>` line on each result is **off**. Turn it on with `dungscraper mcp --banner` or `DUNGSCRAPER_BANNER=1` (`true`, `on`, and `yes` also work). `--no-banner` forces it off. The line is part of the tool result text. It is not written to stdout, so an MCP stdio session stays JSON-RPC.
 
 ## Try the free public API (no signup)
 
@@ -68,33 +79,35 @@ Or `POST /v1/scrape` with `{"url":"https://example.com"}` and no Authorization h
 
 ## How it compares
 
-Based on each project's public docs, November 2026. Pricing changes, so check the source. See [docs/COMPETITORS.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/docs/COMPETITORS.md) for details and sources.
+Checked against public docs on 3 December 2026. "Not described" means it was not on the page cited, not that it cannot exist somewhere else. Details and links are in [docs/COMPETITORS.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/docs/COMPETITORS.md).
 
-| | **DungScraper** | Firecrawl | Crawl4AI | WaterCrawl | Jina Reader |
-|---|---|---|---|---|---|
-| Cost | Free, MIT | Free 1,000 credits, then from $19/mo | Free, open source | Free 1,000 credits hosted, or self-host | Free 20 req/min, then tokens |
-| API key needed | **No** | Yes | No | Yes (hosted) | Optional |
-| Runs on your machine | **Yes, one `pip install`** | Self-host is heavy | Yes | Docker stack (Postgres, Redis) | No |
-| MCP server | Yes, local, no key | Yes | Yes, via Docker | Yes, needs a key | Hosted MCP |
-| Scrape, crawl, map, search | Yes | Yes | Crawl, no search | Yes | Read and search |
-| Query-focused, token-budgeted output | **Yes, no LLM** | LLM extraction, extra credits | Yes (BM25 and LLM filters) | No | No |
-| CSS/XPath extraction with no LLM | **Yes** | No | Yes | No | No |
-| Change watching | **Yes** | Change tracking, uses credits | No | No | No |
-| Reddit with no key, local classifieds | **Yes** | No | No | No | No |
-| Proxy rotation and scale | **Yes (bring your own proxies)** | Yes, managed | Yes (bring your own) | Yes (proxy management) | Hosted |
-| Autonomous research agent | **Yes (retrieval with citations, no LLM; optional LLM answer)** | Yes (LLM agent, credits) | Partial (adaptive crawling) | No | No |
-| llms.txt knowledge pack | **Yes. Index, full-text bundle, and RAG JSONL. No model.** | v1 `/llmstxt` shuts down 10 Dec 2026. After that the docs say to build the file from map and batch scrape. The old generator used a model for titles. | No | No | No |
-| Deep-crawl scoring strategies | **Yes (bfs, dfs, best-first, 4 scorers)** | Path filters and depth | Yes (more scorers and filters) | No | No |
-| Hosted option | **Yes (free public demo, or self-host with Docker)** | Yes | Cloud and Docker | Yes | Yes |
+| | **DungScraper** | **Firecrawl Local** |
+|---|---|---|
+| Install | `pip install dungscraper` (Python 3.11+) | `cargo install firecrawl-local` (Rust and a C compiler). MCP also needs Node.js 22+, because `mcp` runs the `firecrawl-mcp` npm package |
+| MCP, no API key | `dungscraper mcp`. Scrape, crawl, map, search (DuckDuckGo unless you set another provider), research, the knowledge pack, and CSS/XPath extract need no key. A model key is used only for LLM extract or a written research answer | Local scrape, crawl, map, and batch scrape need no key. `firecrawl-local mcp` runs on the machine; search and the other MCP tools go to Firecrawl Cloud. Keyless cloud search is rate-limited. `FIRECRAWL_CLOUD=off` sends nothing to the cloud |
+| Scrape, crawl, map | Yes | Yes, on the machine, since 18 Nov 2026 (scrape) and 2 Dec 2026 (crawl) |
+| Web search in the same process | Yes, DuckDuckGo by default | Cloud route (`/v2/search`), not a local index |
+| Knowledge pack | `llms.txt`, `llms-full.txt`, and `chunks.jsonl`. No model | Not described in the Firecrawl Local quickstart |
+| Research with citations | Yes. Passages and a brief, no model. Optional answer uses your key | Not described in the Firecrawl Local quickstart |
+| CSS/XPath extract, no model | Yes (`extract_fields`) | Local scrape skips the `json` and `summary` formats |
+| Token-budget reading | Yes (`read_focused`, BM25, no model) | Not described in the Firecrawl Local quickstart |
+| JavaScript | Playwright, or Chrome or Edge already installed | Chrome or Chromium already installed. Static pages work without it |
+| Cost | MIT, no credits | Open source, in the Firecrawl repo. No credits on local routes |
 
-"No" means not found in the project's public docs.
+Firecrawl's hosted API is a different product: it needs a key and bills credits. Its `/v1/llmstxt` API is documented to shut down on 10 December 2026 at 15:00 UTC. The migration guide says to build the files yourself from `/v2/map` and `/v2/batch/scrape`. That guide's example asks a model for a short title and description, and falls back to the page's own metadata. DungScraper's pack does not call a model.
 
-Where it loses, plainly:
-- **Proxies are yours.** DungScraper rotates and health-checks proxies you supply. It sells and bundles none, and has no residential pool. Heavy bot protection (Cloudflare Turnstile, DataDome) can still block it.
-- **Research is retrieval, not reasoning.** It ranks and cites passages. It does not click, log in or plan like Firecrawl's agent. A written answer needs your own model key.
+**Crawl4AI and Scrapling, briefly.** The open-source Crawl4AI library runs locally and has query-focused markdown and CSS extraction. Crawl4AI Cloud (`https://api.crawl4ai.com/mcp`) is a hosted MCP and needs an API key. Scrapling (`pip install "scrapling[ai]"`, then `scrapling mcp`) is a local MCP server for HTTP fetching and stealth browsers, including a Cloudflare bypass path. Its MCP guide does not describe an llms.txt pack or a cited research brief. Scrapling is the stronger choice when a normal fetch is blocked. DungScraper does not bundle a residential proxy pool.
+
+Where DungScraper is the weaker tool, plainly:
+
+- **Firecrawl Local is one Rust binary.** Static pages need no browser install. DungScraper is a Python package, and JavaScript pages need Playwright, Chrome, or Edge.
+- **Proxies are yours.** DungScraper rotates and health-checks proxies you supply. It sells and bundles none. Heavy bot protection can still block it.
+- **Research is retrieval, not a browsing agent.** It ranks and cites passages. It does not click, log in, or plan. A written answer needs your own model key.
 - **The public demo is a single Always Free VM.** It is free, has no signup, and is rate-limited per IP. It has no SLA, no TLS yet (plain HTTP on a public IP), and may change address. For production, run your own instance; see [DEPLOY.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/docs/DEPLOY.md). Self-host pulls `ghcr.io/dakisxxx-oss/dungscraper` (amd64 and arm64). Render, Fly and Railway one-click deploys have not been run from this repo.
-- **Scale is one machine** (or a few replicas whose rate-limit counters are separate). Crawl4AI's deep-crawl scorers and filters are more numerous than ours.
+- **Scale is one machine** (or a few replicas whose rate-limit counters are separate). Crawl4AI's deep-crawl scorers and filters are more numerous.
 - It is a young project with fewer users and less mileage than the others.
+
+The official MCP Registry name is `io.github.dakisxxx-oss/dungscraper`. The manifest is [`server.json`](server.json). It lists the PyPI package and `ghcr.io/dakisxxx-oss/dungscraper`. Publishing that entry is a separate step from this repository.
 
 ## MCP tools
 

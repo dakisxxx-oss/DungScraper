@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from datetime import datetime, timezone
 
 from dungscraper.config import Settings
@@ -29,7 +30,8 @@ def setup_logging(settings: Settings) -> None:
     logger = logging.getLogger("dungscraper")
     logger.setLevel(settings.log_level.upper())
     logger.handlers.clear()
-    handler = logging.StreamHandler()
+    # stderr, never stdout. MCP stdio speaks JSON-RPC on stdout.
+    handler = logging.StreamHandler(sys.stderr)
     if settings.log_json:
         handler.setFormatter(JsonFormatter())
     else:

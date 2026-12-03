@@ -33,46 +33,57 @@ def test_banner_text_and_switch(monkeypatch):
     line = format_banner("scrape", "playwright", 1234)
     assert line == f"🦴 DungScraper v{__version__} · scrape · playwright · 1234 ms"
     monkeypatch.delenv("DUNGSCRAPER_BANNER", raising=False)
-    assert banner_enabled()
-    out = with_banner("scrape", json.dumps({"fetch_tier": "http"}), 15)
-    assert out.splitlines()[0] == f"🦴 DungScraper v{__version__} · scrape · http · 15 ms"
-    assert out.splitlines()[1].startswith("{")
-    for off in ("0", "false", "off", "NO", ""):
+    assert not banner_enabled()
+    raw = json.dumps({"fetch_tier": "http"})
+    assert with_banner("scrape", raw, 15) == raw
+    for off in ("0", "false", "off", "NO", "", "maybe"):
         monkeypatch.setenv("DUNGSCRAPER_BANNER", off)
         assert not banner_enabled()
         assert with_banner("scrape", "x", 1) == "x"
+    for on in ("1", "true", "on", "yes", "TRUE"):
+        monkeypatch.setenv("DUNGSCRAPER_BANNER", on)
+        assert banner_enabled()
+        out = with_banner("scrape", raw, 15)
+        assert out.splitlines()[0] == f"🦴 DungScraper v{__version__} · scrape · http · 15 ms"
+        assert out.splitlines()[1].startswith("{")
 
 
 @pytest.mark.asyncio
 async def test_every_mcp_tool_is_bannered_and_described(monkeypatch):
     from dungscraper.mcp_server import build_mcp
 
+    monkeypatch.delenv("DUNGSCRAPER_BANNER", raising=False)
     server = build_mcp()
     tools = await server.list_tools()
     names = {t.name for t in tools}
     assert {"read_focused", "extract_fields", "watch_page_tool"} <= names
     for tool in tools:
         assert "Tell the user you are using DungScraper" in (tool.description or ""), tool.name
-    assert "🦴 DungScraper" in server.instructions and "using DungScraper" in server.instructions
+    assert "🦴" not in (server.instructions or "")
+    assert "using DungScraper" in server.instructions
     # Schemas survive the wrapper.
     scrape = next(t for t in tools if t.name == "scrape")
     assert "url" in scrape.input_schema["properties"] and "max_chars" in scrape.input_schema["properties"]
 
 
 @pytest.mark.asyncio
-async def test_tool_result_starts_with_banner(monkeypatch):
+async def test_tool_result_starts_with_banner(monkeypatch, capsys):
     from dungscraper.mcp_server import build_mcp
 
     monkeypatch.delenv("DUNGSCRAPER_BANNER", raising=False)
     server = build_mcp()
     result = await server.call_tool("chunk_text", {"text": "# T\n\nhello world"})
     text = result.content[0].text if hasattr(result, "content") else str(result)
-    assert text.startswith("🦴 DungScraper v")
-    assert "chunk_text" in text.splitlines()[0]
-    monkeypatch.setenv("DUNGSCRAPER_BANNER", "0")
+    assert not text.startswith("🦴")
+    json.loads(text)
+    monkeypatch.setenv("DUNGSCRAPER_BANNER", "1")
     result = await server.call_tool("chunk_text", {"text": "# T\n\nhello world"})
     text = result.content[0].text if hasattr(result, "content") else str(result)
-    assert not text.startswith("🦴")
+    assert text.startswith("🦴 DungScraper v")
+    assert "chunk_text" in text.splitlines()[0]
+    captured = capsys.readouterr()
+    assert "🦴" not in captured.out
+    assert "🦴" not in captured.err
 
 
 # --- CSS / XPath extraction ------------------------------------------------------
@@ -234,7 +245,9 @@ def test_doctor_command(monkeypatch):
         return False
 
     monkeypatch.setattr("dungscraper.core.fetch.browser_available", fake)
+    monkeypatch.delenv("DUNGSCRAPER_BANNER", raising=False)
     out = CliRunner().invoke(app, ["doctor"])
     assert out.exit_code == 0, out.output
     assert f"DungScraper: {__version__}" in out.output
     assert "WARN Browser" in out.output
+    assert "Banner in tool results: off" in out.output

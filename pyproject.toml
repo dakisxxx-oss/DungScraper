@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dungscraper"
-version = "0.7.1"
-description = "Local-first web access for AI agents: scrape, crawl, search, research and extract. MCP server, REST API and CLI. No API key."
+version = "0.7.2"
+description = "Local MCP for AI agents: scrape, crawl, research, llms.txt knowledge packs, and CSS extract. No API key."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "DungScraper contributors" }]
 keywords = [
-  "mcp", "mcp-server", "web-scraping", "web-crawler", "ai-agents", "llm", "rag", "markdown",
+  "mcp", "mcp-server", "web-scraping", "web-crawler", "ai-agents", "llm", "rag", "markdown", "llms-txt",
   "firecrawl-alternative", "research-agent", "playwright", "proxy-rotation",
 ]
 classifiers = [

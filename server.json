@@ -1,0 +1,52 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dakisxxx-oss/dungscraper",
+  "title": "DungScraper",
+  "description": "Local MCP: scrape, crawl, research, llms.txt, and CSS extract. No API key.",
+  "websiteUrl": "https://github.com/dakisxxx-oss/DungScraper",
+  "repository": {
+    "url": "https://github.com/dakisxxx-oss/DungScraper",
+    "source": "github",
+    "id": "1458295869"
+  },
+  "version": "0.7.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "dungscraper",
+      "version": "0.7.2",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start MCP on stdio. The console script shows help when run with no arguments."
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/dakisxxx-oss/dungscraper:0.7.2",
+      "runtimeHint": "docker",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "dungscraper",
+          "description": "Container command. The image default is the HTTP API (dungscraper serve), so MCP clients must set the command."
+        },
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Serve MCP on stdio instead of the HTTP API."
+        }
+      ]
+    }
+  ]
+}
