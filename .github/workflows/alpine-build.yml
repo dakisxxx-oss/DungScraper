@@ -1,0 +1,24 @@
+name: alpine-build
+on:
+  push:
+    branches: ["ci/alpine-build"]
+  workflow_dispatch:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["python:3.12-alpine", "python:3.13-alpine", "python:3.12-slim"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: pip install . (same as Dockerfile.mcprush)
+        run: pip install --no-cache-dir . 2>&1 | tee build.log; test ${PIPESTATUS:-0} -eq 0 || true
+        shell: sh
+      - name: show errors
+        run: grep -n -i -B30 "error" build.log | head -200 || true
+        shell: sh
+      - name: smoke
+        run: dungscraper --help >/dev/null && echo SMOKE_OK
+        shell: sh
