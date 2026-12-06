@@ -8,6 +8,7 @@
 <img alt="tests" src="https://img.shields.io/badge/tests-234%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
+<a href="https://mcprush.com/to/dungscraper-mcp?ref=badge"><img alt="DungScraper MCP on mcprush" src="https://mcprush.com/badge/dungscraper-mcp/score.svg"></a>
 </p>
 
 <!-- mcp-name: io.github.dakisxxx-oss/dungscraper -->
@@ -142,6 +143,12 @@ The full reference is in [docs/REFERENCE.md](https://github.com/dakisxxx-oss/Dun
 DungScraper is listed on [Glama](https://glama.ai/mcp/servers/dakisxxx-oss/DungScraper). You can browse the server's tools, check its quality score, and try the server online with [MCP Inspector](https://glama.ai/mcp/inspector).
 
 [![DungScraper MCP server](https://glama.ai/mcp/servers/dakisxxx-oss/DungScraper/badges/score.svg)](https://glama.ai/mcp/servers/dakisxxx-oss/DungScraper)
+
+## Listed on mcprush
+
+DungScraper MCP is listed on [mcprush](https://mcprush.com/dakisxxx-oss/dungscraper-mcp).
+
+<a href="https://mcprush.com/to/dungscraper-mcp?ref=badge"><img width="380" height="200" src="https://mcprush.com/badge/dungscraper-mcp/card.svg" alt="DungScraper MCP server" /></a>
 
 ## Support the project
 
