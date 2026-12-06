@@ -2,7 +2,7 @@
 
 <p align="center">
 <a href="https://pypi.org/project/dungscraper/"><img alt="PyPI" src="https://img.shields.io/pypi/v/dungscraper"></a>
-<img alt="version" src="https://img.shields.io/badge/version-0.7.3-2dd4bf">
+<img alt="version" src="https://img.shields.io/badge/version-0.7.4-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
 <img alt="tests" src="https://img.shields.io/badge/tests-234%20passing-22c55e">
