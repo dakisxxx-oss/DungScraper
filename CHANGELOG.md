@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- `pip install dungscraper` resolves on Python 3.11 and 3.12 again, including a musllinux image. PyMuPDF 2.2 has no musllinux wheel, so the floor is `pymupdf>=1.24` (1.28.2 is the newest musllinux wheel; 2.2 still installs on glibc Linux).
+- The other floors are the 0.6.0 minimums this code was tested with. Two stay higher because the code needs them: `mcp>=2.0` (`MCPServer`) and `pydantic>=2.12` (required by mcp 2).
+
 ## 0.7.2
 
 - The promotional `🦴` line on MCP tool results is off unless you opt in. Set `DUNGSCRAPER_BANNER` to `1`, `true`, `on`, or `yes`, or pass `dungscraper mcp --banner`. `--no-banner` forces it off. The line is prepended to the tool result and is not written to stdout, so the stdio transport stays JSON-RPC. Tool descriptions still ask the agent to mention DungScraper.
