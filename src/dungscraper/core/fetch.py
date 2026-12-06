@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from bs4 import BeautifulSoup
-from playwright.async_api import Browser, async_playwright
 
 from dungscraper.config import Settings
 from dungscraper.core.content import is_challenge, looks_js_heavy
@@ -19,7 +19,16 @@ from dungscraper.log import get_logger
 from dungscraper.models import BrowserAction
 from dungscraper.security import assert_public_url
 
+if TYPE_CHECKING:
+    from playwright.async_api import Browser
+
 log = get_logger("dungscraper.fetch")
+
+BROWSER_UNAVAILABLE = (
+    "Chromium is not available, so this page was not opened in a browser. "
+    "Install Chrome or Edge, or run: python -m playwright install chromium. "
+    "Pages that do not need JavaScript still load over HTTP."
+)
 
 BLOCKED_HEADERS = {"host", "content-length", "transfer-encoding", "connection"}
 
@@ -337,6 +346,24 @@ def _missing_browser(exc: Exception) -> bool:
     return "Executable doesn't exist" in text or "playwright install" in text or "distribution" in text
 
 
+def _browser_unavailable(exc: BaseException) -> DungScraperError:
+    detail = str(exc).strip().splitlines()[0][:200] if str(exc).strip() else type(exc).__name__
+    return DungScraperError("browser_unavailable", f"{BROWSER_UNAVAILABLE} ({detail})", status=503)
+
+
+def _async_playwright():
+    """Import Playwright only when a call needs a browser.
+
+    The driver is a glibc Node binary. Importing it at process start would stop
+    ``dungscraper mcp`` on Alpine before it can list tools.
+    """
+    try:
+        from playwright.async_api import async_playwright
+    except Exception as exc:
+        raise _browser_unavailable(exc) from exc
+    return async_playwright
+
+
 async def launch_chromium(playwright, settings: Settings, *, args: list[str], **kwargs):
     """Launch Chromium: pinned channel or path, then bundled build, then installed Chrome or Edge.
 
@@ -369,7 +396,7 @@ async def launch_chromium(playwright, settings: Settings, *, args: list[str], **
 async def browser_available(settings: Settings) -> bool:
     """True when Playwright can start some Chromium: bundled, pinned, Chrome or Edge."""
     try:
-        playwright = await async_playwright().start()
+        playwright = await _async_playwright()().start()
     except Exception:  # noqa: BLE001
         return False
     try:
@@ -391,29 +418,47 @@ class BrowserManager:
         self._semaphore = asyncio.Semaphore(settings.browser_concurrency)
 
     async def shutdown(self) -> None:
-        if self._browser is not None:
-            await self._browser.close()
-            self._browser = None
-        if self._playwright is not None:
-            await self._playwright.stop()
-            self._playwright = None
+        await self._drop_browser()
+
+    async def _drop_browser(self) -> None:
+        browser = self._browser
+        playwright = self._playwright
+        self._browser = None
+        self._playwright = None
+        if browser is not None:
+            try:
+                await browser.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if playwright is not None:
+            try:
+                await playwright.stop()
+            except Exception:  # noqa: BLE001
+                pass
 
     async def _ensure(self) -> Browser:
         if self._browser is not None:
             return self._browser
         async with self._lock:
             if self._browser is None:
-                self._playwright = await async_playwright().start()
-                self._browser = await launch_chromium(
-                    self._playwright,
-                    self.settings,
-                    args=[
-                        "--disable-dev-shm-usage",
-                        "--no-sandbox",
-                        "--disable-blink-features=AutomationControlled",
-                    ],
-                    ignore_default_args=["--enable-automation"],
-                )
+                try:
+                    self._playwright = await _async_playwright()().start()
+                    self._browser = await launch_chromium(
+                        self._playwright,
+                        self.settings,
+                        args=[
+                            "--disable-dev-shm-usage",
+                            "--no-sandbox",
+                            "--disable-blink-features=AutomationControlled",
+                        ],
+                        ignore_default_args=["--enable-automation"],
+                    )
+                except DungScraperError:
+                    await self._drop_browser()
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    await self._drop_browser()
+                    raise _browser_unavailable(exc) from exc
         return self._browser
 
     async def _wait_out_interstitial(self, page, html: str, status: int) -> str:

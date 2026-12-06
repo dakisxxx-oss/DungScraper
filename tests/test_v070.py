@@ -47,8 +47,8 @@ def _pack(pages: list[PackSource], **kwargs) -> dict:
     return assemble_pack(pages, seed_url=pages[0].url, **kwargs)
 
 
-def test_version_is_073():
-    assert __version__ == "0.7.3"
+def test_version_is_074():
+    assert __version__ == "0.7.4"
 
 
 def test_sections_follow_path_and_title():

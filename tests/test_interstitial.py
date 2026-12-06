@@ -129,6 +129,21 @@ async def test_launch_respects_pinned_channel_and_executable():
 
 
 @pytest.mark.asyncio
+async def test_fetch_without_a_browser_is_an_error(monkeypatch):
+    from dungscraper.errors import DungScraperError
+
+    def broken():
+        raise OSError("Exec format error")
+
+    monkeypatch.setattr("dungscraper.core.fetch._async_playwright", broken)
+    manager = BrowserManager(Settings())
+    with pytest.raises(DungScraperError, match="Chromium is not available") as caught:
+        await manager.fetch("https://example.com")
+    assert caught.value.code == "browser_unavailable"
+    assert "python -m playwright install chromium" in caught.value.message
+
+
+@pytest.mark.asyncio
 async def test_other_launch_errors_are_not_masked(monkeypatch):
     class Boom:
         async def launch(self, **kwargs):

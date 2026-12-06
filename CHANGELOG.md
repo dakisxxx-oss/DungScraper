@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.4
+
+- PyMuPDF stays on the 1.x line (`pymupdf>=1.24,<2`). Release 2.x has no musllinux wheel, so pip on Python 3.12 Alpine tried to compile it and stopped without a C++ toolchain. 1.28 is the release exercised for this version.
+- `dungscraper mcp` starts and lists its tools when Playwright's Chromium is not installed. A call that needs the browser returns `browser_unavailable` and the install command. HTTP fetching still runs.
+
 ## 0.7.3
 
 - `pip install dungscraper` resolves on Python 3.11 and 3.12 again, including a musllinux image. PyMuPDF 2.2 has no musllinux wheel, so the floor is `pymupdf>=1.24` (1.28.2 is the newest musllinux wheel; 2.2 still installs on glibc Linux).
