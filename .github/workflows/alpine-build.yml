@@ -8,11 +8,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["python:3.12-alpine", "python:3.13-alpine", "python:3.12-slim"]
+        image: ["python:3.13.2-slim", "python:3.12.9-slim", "python:3.11-slim", "python:3.14-slim", "python:3.13.2-alpine", "python:3.12.9-alpine", "python:3.14-alpine"]
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
+      - name: old pip like mcprush
+        run: pip install pip==25.0.1 || true
+        shell: sh
       - name: pip install . (same as Dockerfile.mcprush)
         run: pip install --no-cache-dir . 2>&1 | tee build.log; test ${PIPESTATUS:-0} -eq 0 || true
         shell: sh
