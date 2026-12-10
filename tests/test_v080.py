@@ -77,6 +77,9 @@ def test_cleanup_markdown_strips_noise_and_keeps_code():
     assert "later fence" in cleanup_markdown("Note <!-- draft\n```\nlater fence\n```\n")
     fenced = cleanup_markdown("```\n[docs](https://example.com/a?utm_source=x)\n```\n")
     assert "utm_source" in fenced
+    long_unbalanced = "[x](" + ("a" * 3000) + "[docs](https://example.com/a?utm_source=z)"
+    assert "utm_source" not in cleanup_markdown(long_unbalanced)
+    assert "https://example.com/a" in cleanup_markdown(long_unbalanced)
     assert "<!-- ad -->" not in cleaned
     assert "<!-- keep -->" in cleaned
     assert "hidden" not in cleaned
@@ -92,6 +95,7 @@ def test_cleanup_markdown_strips_noise_and_keeps_code():
 def test_tracking_params_keep_fragment_and_other_query():
     assert without_tracking_params("https://example.com/a?id=2&fbclid=abc#top") == "https://example.com/a?id=2#top"
     assert without_tracking_params("https://example.com/a?flag&utm_source=x") == "https://example.com/a?flag"
+    assert without_tracking_params("https://example.com/a?b=1&&utm_source=x") == "https://example.com/a?b=1"
     assert without_tracking_params("https://example.com/a?id=2") == "https://example.com/a?id=2"
     links = extract_links('<a href="a?utm_medium=email&id=3">A</a>', "https://example.com/dir/page")
     assert links[0].url == "https://example.com/dir/a?id=3"
@@ -352,14 +356,51 @@ async def test_plan_check_path_does_not_fetch_a_private_host():
 
     transport = httpx.MockTransport(handle)
     async with httpx.AsyncClient(transport=transport) as client:
-        with pytest.raises(DungScraperError) as caught:
-            await plan_site(
-                PlanRequest(url="https://example.com/", check_paths=["http://127.0.0.1/admin"]),
-                settings=_settings(allow_private_networks=False),
-                client=client,
-            )
-    assert caught.value.code == "blocked_url"
+        data = await plan_site(
+            PlanRequest(
+                url="https://example.com/",
+                check_paths=["http://127.0.0.1/admin", "/docs"],
+            ),
+            settings=_settings(allow_private_networks=False),
+            client=client,
+        )
     assert "127.0.0.1" not in seen
+    checks = {item.url: item.allowed for item in data.checks}
+    assert checks["http://127.0.0.1/admin"] is False
+    assert checks["https://example.com/docs"] is True
+    assert any("not fetched" in note for note in data.notes)
+    assert data.robots.known is True
+
+
+@pytest.mark.asyncio
+async def test_plan_keeps_the_newest_same_host_url_past_other_hosts():
+    sitemap = """<?xml version="1.0"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://other.example/first</loc><lastmod>2026-08-01</lastmod></url>
+  <url><loc>https://example.com/old</loc><lastmod>2020-01-01</lastmod></url>
+  <url><loc>https://example.com/new</loc><lastmod>2026-06-01</lastmod></url>
+</urlset>
+"""
+    transport = httpx.MockTransport(_handler({}, "User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap.xml\n", sitemap))
+    async with httpx.AsyncClient(transport=transport) as client:
+        data = await plan_site(
+            PlanRequest(url="https://example.com/", limit=1),
+            settings=_settings(),
+            client=client,
+        )
+    assert [page.url for page in data.pages] == ["https://example.com/new"]
+
+
+@pytest.mark.asyncio
+async def test_failed_sitemap_is_not_counted():
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, text="missing")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        pages, read, truncated = await discover_sitemap_entries(client, "https://example.com/", limit=10)
+    assert pages == []
+    assert read == 0
+    assert truncated is False
 
 
 @pytest.mark.asyncio

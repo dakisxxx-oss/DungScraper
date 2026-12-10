@@ -10,6 +10,7 @@ from dungscraper.config import Settings
 from dungscraper.core.robots import RobotsGate, sitemaps_in_robots
 from dungscraper.core.sitemap import discover_sitemap_entries, order_sitemap_records, sitemap_seeds
 from dungscraper.core.urls import origin_of, same_site
+from dungscraper.errors import DungScraperError
 from dungscraper.models import PlanCheck, PlanData, PlanPage, PlanRequest, PlanRobots
 from dungscraper.security import assert_public_url
 
@@ -60,18 +61,26 @@ async def plan_site(
     if not respect:
         notes.append("respect_robots is false, so allowed is reported true and the file is not enforced.")
 
-    # Read past the page limit, then keep the newest same-host URLs. The cap stays
-    # small so a huge sitemap cannot fill a 0.5 GB host. Other hosts do not count.
-    window = min(2000, max(request.limit * 8, request.limit))
+    # Other hosts are dropped before they take a slot. Within the sitemap files read
+    # (at most 20), the newest same-host URLs are kept, including ones late in a file.
+    left_out = {"other": False}
+
+    def _same_host(url: str) -> bool:
+        if same_site(url, request.url, allow_subdomains=False):
+            return True
+        left_out["other"] = True
+        return False
+
     entries, read, truncated = await discover_sitemap_entries(
         client,
         request.url,
-        limit=window,
+        limit=min(2000, request.limit),
         robots_text=raw,
+        accept=_same_host,
     )
     ordered = order_sitemap_records(entries)
     pages: list[PlanPage] = []
-    left_out_other_host = False
+    left_out_other_host = left_out["other"]
     for record in ordered:
         if not same_site(record.url, request.url, allow_subdomains=False):
             left_out_other_host = True
@@ -90,7 +99,12 @@ async def plan_site(
         if target is None or target in seen_checks:
             continue
         seen_checks.add(target)
-        assert_public_url(target, allow_private=settings.allow_private_networks)
+        try:
+            assert_public_url(target, allow_private=settings.allow_private_networks)
+        except DungScraperError:
+            checks.append(PlanCheck(url=target, allowed=False))
+            notes.append(f"{target} was not fetched. Private and internal addresses are blocked.")
+            continue
         allowed = True if not respect else await gate.allowed(target)
         checks.append(PlanCheck(url=target, allowed=allowed))
 

@@ -120,6 +120,13 @@ def sitemap_seeds(root_url: str, robots_text: str = "") -> list[str]:
     return list(dict.fromkeys(seeds))
 
 
+def _keep_newest(records: list[SitemapRecord], limit: int) -> list[SitemapRecord]:
+    """Newest lastmod first, then undated, at most ``limit`` rows."""
+    if len(records) <= limit:
+        return order_sitemap_records(records)
+    return order_sitemap_records(records)[:limit]
+
+
 async def discover_sitemap_entries(
     client: httpx.AsyncClient,
     root_url: str,
@@ -127,17 +134,21 @@ async def discover_sitemap_entries(
     limit: int,
     robots_text: str = "",
     max_sitemaps: int = 20,
+    accept=None,
 ) -> tuple[list[SitemapRecord], int, bool]:
-    """Return (page records in document order, sitemaps fetched, truncated).
+    """Return (newest page records, sitemaps parsed, truncated).
 
-    ``truncated`` is true when the limit or the sitemap cap left URLs unread.
+    Each sitemap file that was downloaded and parsed counts. A failed fetch does not.
+    ``accept`` drops URLs before they use a slot, so other hosts do not crowd out this site.
+    Within the files read (at most ``max_sitemaps``), the newest ``limit`` accepted URLs are kept,
+    including ones that appear late in a file. ``truncated`` means another sitemap file was not read.
     """
     queue = sitemap_seeds(root_url, robots_text)
     seen_sitemaps: set[str] = set()
     pages: list[SitemapRecord] = []
     seen_pages: set[str] = set()
-    truncated = False
-    while queue and len(pages) < limit and len(seen_sitemaps) < max_sitemaps:
+    fetched = 0
+    while queue and len(seen_sitemaps) < max_sitemaps:
         sitemap_url = queue.pop(0)
         if sitemap_url in seen_sitemaps:
             continue
@@ -157,23 +168,23 @@ async def discover_sitemap_entries(
                 continue
         text = payload.decode("utf-8", errors="replace")
         found, children = parse_sitemap_records(text)
+        fetched += 1
         for child in children:
             if child.url not in seen_sitemaps and child.url not in queue:
                 queue.append(child.url)
+        batch: list[SitemapRecord] = []
         for record in found:
             if record.url in seen_pages:
                 continue
-            if len(pages) >= limit:
-                truncated = True
-                break
+            if accept is not None and not accept(record.url):
+                continue
             seen_pages.add(record.url)
-            pages.append(record)
-        if truncated:
-            break
+            batch.append(record)
+        if batch:
+            pages = _keep_newest(pages + batch, limit)
     pending = [url for url in queue if url not in seen_sitemaps]
-    if pending and (len(pages) >= limit or len(seen_sitemaps) >= max_sitemaps):
-        truncated = True
-    return pages, len(seen_sitemaps), truncated
+    truncated = bool(pending) and len(seen_sitemaps) >= max_sitemaps
+    return pages, fetched, truncated
 
 
 async def discover_sitemap_urls(

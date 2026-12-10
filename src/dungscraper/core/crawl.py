@@ -137,10 +137,14 @@ async def crawl_site(
     if not resumed and request.use_sitemap and request.max_depth >= 1:
         robots_text = await gate.raw(root) if respect else ""
         try:
-            # Read a bounded window in document order, then queue the newest of those.
-            window = min(2000, max(request.limit * 12, request.limit * 3))
+            # Newest URLs in the sitemap files read (at most 20), after path filters.
+            window = min(2000, max(request.limit * 3, request.limit))
             entries, _read, _truncated = await discover_sitemap_entries(
-                client, root, limit=window, robots_text=robots_text
+                client,
+                root,
+                limit=window,
+                robots_text=robots_text,
+                accept=lambda url: link_allowed(url, root, request),
             )
             sitemap_urls = [item.url for item in order_sitemap_records(entries)]
         except Exception as exc:

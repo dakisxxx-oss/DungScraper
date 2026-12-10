@@ -122,7 +122,9 @@ def without_tracking_params(url: str) -> str:
     for piece in parts.query.split("&"):
         raw_key = piece.split("=", 1)[0]
         key = unquote(raw_key.replace("+", " "))
-        if piece and _is_tracking_param(key):
+        if not piece:
+            continue
+        if _is_tracking_param(key):
             removed = True
             continue
         kept.append(piece)

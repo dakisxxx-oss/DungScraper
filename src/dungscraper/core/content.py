@@ -247,11 +247,13 @@ def _strip_tracking_links(markdown: str) -> str:
         bang = markdown[index] == "!"
         label_at = index + 1 if bang else index
         if label_at < length and markdown[label_at] == "[":
-            close = markdown.find("]", label_at + 1)
+            close = markdown.find("]", label_at + 1, label_at + 1 + 500)
             if close != -1 and close + 1 < length and markdown[close + 1] == "(":
                 depth = 1
                 cursor = close + 2
-                while cursor < length and depth:
+                # An unmatched opener must not rescan the rest of a long page.
+                scan_end = min(length, cursor + 2048)
+                while cursor < scan_end and depth:
                     char = markdown[cursor]
                     if char == "(":
                         depth += 1
