@@ -93,6 +93,10 @@ class ScrapeOptions(BaseModel):
     max_comment_depth: int = Field(
         3, ge=0, le=8, validation_alias=AliasChoices("max_comment_depth", "maxCommentDepth")
     )
+    delay_ms: int = Field(0, ge=0, le=60_000, validation_alias=AliasChoices("delay_ms", "delayMs"))
+    honor_crawl_delay: bool = Field(
+        False, validation_alias=AliasChoices("honor_crawl_delay", "honorCrawlDelay")
+    )
 
     @field_validator("formats", mode="before")
     @classmethod

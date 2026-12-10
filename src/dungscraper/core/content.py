@@ -186,77 +186,108 @@ def html_to_markdown(html: str, base_url: str) -> str:
 
 
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
-_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 def _strip_comments_outside_fences(text: str) -> str:
-    """Remove HTML comments that leaked into prose. Comments inside fenced code stay."""
+    """Remove HTML comments in prose, including one that runs across a fence line.
+
+    A comment that is already inside a fenced block is kept. A comment that starts
+    in prose and then crosses a fence is removed through its close, fence markers included.
+    """
+    lines = text.split("\n")
+    result: list[str] = []
+    fence = False
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if fence:
+            result.append(line)
+            if line.strip().startswith("```"):
+                fence = False
+            index += 1
+            continue
+        if line.strip().startswith("```") and "<!--" not in line:
+            result.append(line)
+            fence = True
+            index += 1
+            continue
+        if "<!--" in line:
+            while True:
+                start = line.find("<!--")
+                if start == -1:
+                    break
+                end = line.find("-->", start + 4)
+                if end == -1:
+                    break
+                line = line[:start] + line[end + 3 :]
+            if "<!--" in line:
+                prefix = line[: line.find("<!--")]
+                index += 1
+                while index < len(lines) and "-->" not in lines[index]:
+                    index += 1
+                suffix = ""
+                if index < len(lines):
+                    suffix = lines[index].split("-->", 1)[1]
+                line = prefix + suffix
+        result.append(line)
+        index += 1
+    return "\n".join(result)
+
+
+def _strip_invisible_outside_fences(text: str) -> str:
     lines = text.split("\n")
     out: list[str] = []
-    carry: list[str] = []
     fence = False
-
-    def flush() -> None:
-        nonlocal carry
-        if not carry:
-            return
-        block = "\n".join(carry)
-        out.append(_HTML_COMMENT.sub("", block) if not fence else block)
-        carry = []
-
     for line in lines:
         if line.strip().startswith("```"):
-            flush()
             fence = not fence
             out.append(line)
             continue
-        carry.append(line)
-    flush()
+        out.append(line if fence else line.translate(_ZERO_WIDTH))
     return "\n".join(out)
 
 
 def _strip_tracking_links(markdown: str) -> str:
-    def replace(match: re.Match[str]) -> str:
-        bang, text, target = match.group(1), match.group(2), match.group(3)
-        cleaned = without_tracking_params(target)
-        if cleaned == target:
-            return match.group(0)
-        return f"{bang}[{text}]({cleaned})"
-
-    return _MD_LINK.sub(replace, markdown)
-
-
-def _collapse_duplicate_lines(text: str) -> str:
-    """Drop a repeated prose line. Fenced code and table rows are left as written."""
-    lines = text.split("\n")
+    """Drop tracking parameters from Markdown links, including one pair of parentheses in the URL."""
     out: list[str] = []
-    previous: str | None = None
-    fence = False
-    for line in lines:
-        if line.strip().startswith("```"):
-            fence = not fence
-            out.append(line)
-            previous = None
-            continue
-        if (
-            not fence
-            and line.strip()
-            and not line.lstrip().startswith("|")
-            and line == previous
-            and len(line) <= 240
-        ):
-            continue
-        out.append(line)
-        previous = line if line.strip() else None
-    return "\n".join(out)
+    index = 0
+    length = len(markdown)
+    while index < length:
+        bang = markdown[index] == "!"
+        label_at = index + 1 if bang else index
+        if label_at < length and markdown[label_at] == "[":
+            close = markdown.find("]", label_at + 1)
+            if close != -1 and close + 1 < length and markdown[close + 1] == "(":
+                depth = 1
+                cursor = close + 2
+                while cursor < length and depth:
+                    char = markdown[cursor]
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        depth -= 1
+                    cursor += 1
+                if depth == 0:
+                    inside = markdown[close + 2 : cursor - 1]
+                    url, separator, title = inside.partition(" ")
+                    cleaned = without_tracking_params(url)
+                    if cleaned != url:
+                        prefix = "!" if bang else ""
+                        label = markdown[label_at : close + 1]
+                        rest = f"{separator}{title}" if separator else ""
+                        out.append(f"{prefix}{label}({cleaned}{rest})")
+                        index = cursor
+                        continue
+        out.append(markdown[index])
+        index += 1
+    return "".join(out)
 
 
 def cleanup_markdown(markdown: str) -> str:
     text = (markdown or "").replace("\r\n", "\n").replace("\xa0", " ")
-    text = text.translate(_ZERO_WIDTH)
     text = _strip_comments_outside_fences(text)
+    text = _strip_invisible_outside_fences(text)
     text = _strip_tracking_links(text)
-    text = _collapse_duplicate_lines(text)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

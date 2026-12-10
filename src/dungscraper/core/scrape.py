@@ -32,6 +32,9 @@ from dungscraper.security import assert_public_url
 
 log = get_logger("dungscraper.scrape")
 
+# Separate from the crawl limiter so a crawl does not wait twice for the same host.
+_SCRAPE_PACE = DomainRateLimiter()
+
 _browser: BrowserManager | None = None
 _browser_settings_id: int | None = None
 
@@ -53,6 +56,9 @@ async def shutdown_browser() -> None:
 
 def cache_key(request: ScrapeRequest) -> str:
     payload = request.model_dump(mode="json")
+    # Pacing is not part of the fetched page. Two calls that differ only by it share a cache entry.
+    payload.pop("delay_ms", None)
+    payload.pop("honor_crawl_delay", None)
     raw = json.dumps(payload, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -191,6 +197,15 @@ def _adapter_will_fetch(request: ScrapeRequest) -> bool:
     return True
 
 
+def _robots_blocked(url: str, user_agent: str) -> DungScraperError:
+    return DungScraperError(
+        "robots_disallowed",
+        f"{safe_url(url)} is disallowed by robots.txt for {user_agent}. "
+        "Pass respect_robots=false only for a site you are allowed to access.",
+        status=403,
+    )
+
+
 def _needs_browser(request: ScrapeRequest) -> bool:
     path = request.url.lower().split("?", 1)[0]
     if path.endswith((".pdf", ".docx")):
@@ -219,8 +234,8 @@ async def scrape_url(
     cache: Cache | None = None,
     browser: BrowserManager | None = None,
     robots: RobotsGate | None = None,
-    polite_delay_s: float = 0.0,
-    honor_crawl_delay: bool = False,
+    polite_delay_s: float | None = None,
+    honor_crawl_delay: bool | None = None,
     polite_limiter: DomainRateLimiter | None = None,
 ) -> ScrapeData:
     settings = settings or get_settings()
@@ -266,19 +281,17 @@ async def scrape_url(
         fail_open=settings.robots_fail_open,
     )
     try:
+        gap = max(polite_delay_s, 0.0) if polite_delay_s is not None else request.delay_ms / 1000
+        honor = request.honor_crawl_delay if honor_crawl_delay is None else honor_crawl_delay
+        limiter = polite_limiter if polite_limiter is not None else _SCRAPE_PACE
         via_adapter = _adapter_will_fetch(request)
         if via_adapter:
-            await _pace(host, max(polite_delay_s, 0.0), polite_limiter)
+            await _pace(host, gap, limiter)
         else:
             if respect and not await gate.allowed(target):
-                raise DungScraperError(
-                    "robots_disallowed",
-                    f"{safe_url(target)} is disallowed by robots.txt for {settings.robots_user_agent}. "
-                    "Pass respect_robots=false only for a site you are allowed to access.",
-                    status=403,
-                )
-            crawl_delay = await gate.crawl_delay(target) if honor_crawl_delay else None
-            await _pace(host, polite_interval(max(polite_delay_s, 0.0), crawl_delay), polite_limiter)
+                raise _robots_blocked(target, settings.robots_user_agent)
+            crawl_delay = await gate.crawl_delay(target) if honor else None
+            await _pace(host, polite_interval(gap, crawl_delay), limiter)
         adapted = await _from_adapter(request, settings=settings, client=client)
         if adapted is not None:
             adapted.timings_ms = {"total_ms": int((time.perf_counter() - started) * 1000)}
@@ -288,12 +301,7 @@ async def scrape_url(
                 await cache.set(key, adapted.model_dump(mode="json"), settings.cache_ttl_seconds)
             return adapted
         if via_adapter and respect and not await gate.allowed(target):
-            raise DungScraperError(
-                "robots_disallowed",
-                f"{safe_url(target)} is disallowed by robots.txt for {settings.robots_user_agent}. "
-                "Pass respect_robots=false only for a site you are allowed to access.",
-                status=403,
-            )
+            raise _robots_blocked(target, settings.robots_user_agent)
         fetch_started = time.perf_counter()
         browser_mgr = browser or get_browser(settings)
         rotation: list[str] = []

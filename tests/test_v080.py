@@ -17,7 +17,7 @@ from dungscraper.core.crawl import crawl_site
 from dungscraper.core.limiter import DomainRateLimiter
 from dungscraper.core.plan import plan_site
 from dungscraper.core.scrape import _apply_formats, scrape_url
-from dungscraper.core.sitemap import order_sitemap_records, parse_sitemap, parse_sitemap_records
+from dungscraper.core.sitemap import discover_sitemap_entries, order_sitemap_records, parse_sitemap, parse_sitemap_records
 from dungscraper.core.sitemap import SitemapRecord
 from dungscraper.core.urls import without_tracking_params
 from dungscraper.errors import DungScraperError, is_retryable, tool_error_text
@@ -54,21 +54,35 @@ def test_cleanup_markdown_strips_noise_and_keeps_code():
         "<!-- ad -->\n"
         "See [docs](https://example.com/a?utm_source=x&utm_reader=1&id=2#s).\n"
         "See [docs](https://example.com/a?utm_source=x&utm_reader=1&id=2#s).\n"
+        "Yes\n"
+        "Yes\n"
         "```\n"
+        "keep\u200bme\n"
         "<!-- keep -->\n"
         "x\n"
         "x\n"
         "```\n"
+        "Before <!--\n"
+        "```\n"
+        "hidden\n"
+        "```\n"
+        "--> after\n"
+        "[wiki](https://example.org/wiki/Foo_(bar)?utm_source=feed)\n"
     )
     cleaned = cleanup_markdown(raw)
-    assert "\u200b" not in cleaned
+    assert "Hello world" in cleaned
+    assert "\u200b" not in cleaned.split("```", 1)[0]
+    assert "keep\u200bme" in cleaned
     assert "<!-- ad -->" not in cleaned
     assert "<!-- keep -->" in cleaned
+    assert "hidden" not in cleaned
+    assert "Before" in cleaned and "after" in cleaned
     assert "utm_" not in cleaned
+    assert "Foo_(bar)" in cleaned
     assert "id=2" in cleaned
     assert "#s" in cleaned
-    assert cleaned.count("See [docs]") == 1
-    assert cleaned.count("\nx\n") == 1 or cleaned.count("x\nx") == 1
+    assert cleaned.count("See [docs]") == 2
+    assert cleaned.count("Yes") == 2
 
 
 def test_tracking_params_keep_fragment_and_other_query():
@@ -101,6 +115,13 @@ def test_sitemap_lastmod_and_order():
         "https://example.com/plain",
     ]
     assert ordered[0] == SitemapRecord("https://example.com/new", "2026-06-01")
+    zoned = order_sitemap_records(
+        [
+            SitemapRecord("https://example.com/offset", "2024-01-05T00:30:00+02:00"),
+            SitemapRecord("https://example.com/utc", "2024-01-05T00:00:00Z"),
+        ]
+    )
+    assert [item.url for item in zoned] == ["https://example.com/utc", "https://example.com/offset"]
 
 
 def test_structured_format_drops_markdown_and_keeps_json_ld():
@@ -136,6 +157,8 @@ def test_tool_error_text_is_parseable():
     assert is_retryable(empty_forbidden) is False
     busy = DungScraperError("http_error", "later", status=429)
     assert is_retryable(busy) is True
+    assert is_retryable(DungScraperError("http_error", "timeout", status=502, details={"status_code": 408})) is True
+    assert is_retryable(DungScraperError("http_error", "early", status=502, details={"status_code": 425})) is True
     assert json.loads(tool_error_text(busy)[tool_error_text(busy).rfind("{") :])["retryable"] is True
 
 
@@ -289,6 +312,29 @@ async def test_scrape_cache_false_and_crawl_delay_spacing():
         )
         elapsed = time.perf_counter() - started
     assert elapsed >= 0.15
+
+
+@pytest.mark.asyncio
+async def test_duplicate_sitemap_child_is_not_truncated():
+    index = """<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://example.com/child.xml</loc></sitemap>
+      <sitemap><loc>https://example.com/child.xml</loc></sitemap>
+    </sitemapindex>"""
+    child = """<urlset><url><loc>https://example.com/only</loc></url></urlset>"""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/sitemap.xml":
+            return httpx.Response(200, text=index)
+        if request.url.path == "/child.xml":
+            return httpx.Response(200, text=child)
+        return httpx.Response(404, text="missing")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        pages, _read, truncated = await discover_sitemap_entries(
+            client, "https://example.com/", limit=10, max_sitemaps=2
+        )
+    assert [page.url for page in pages] == ["https://example.com/only"]
+    assert truncated is False
 
 
 @pytest.mark.asyncio

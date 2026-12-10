@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.parse import urljoin
 
 import httpx
@@ -62,14 +63,32 @@ def parse_sitemap(xml_text: str) -> tuple[list[str], list[str]]:
     return [item.url for item in pages], [item.url for item in children]
 
 
+def _lastmod_key(value: str) -> tuple:
+    """Sort key: parsed instants newest-first, then unparsed text, stable for ties.
+
+    Naive values are treated as UTC. A value that is not ISO-8601 sorts after parsed ones.
+    """
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return (1, text)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return (0, -parsed.timestamp())
+
+
 def order_sitemap_records(records: list[SitemapRecord]) -> list[SitemapRecord]:
     """Newest ``lastmod`` first. Undated URLs keep their relative order, after dated ones.
 
-    W3C dates and datetimes sort lexicographically when the sitemap uses one shape.
+    Offsets are compared as instants, so ``+02:00`` and ``Z`` on the same clock time do not
+    sort as plain text. A value that is not a date stays after the ones that parse.
     """
     dated = [item for item in records if item.lastmod]
     undated = [item for item in records if not item.lastmod]
-    dated.sort(key=lambda item: item.lastmod or "", reverse=True)
+    dated.sort(key=lambda item: _lastmod_key(item.lastmod or ""))
     return dated + undated
 
 
@@ -120,7 +139,7 @@ async def discover_sitemap_entries(
         text = payload.decode("utf-8", errors="replace")
         found, children = parse_sitemap_records(text)
         for child in children:
-            if child.url not in seen_sitemaps:
+            if child.url not in seen_sitemaps and child.url not in queue:
                 queue.append(child.url)
         for record in found:
             if record.url in seen_pages:
@@ -132,7 +151,8 @@ async def discover_sitemap_entries(
             pages.append(record)
         if truncated:
             break
-    if queue and (len(pages) >= limit or len(seen_sitemaps) >= max_sitemaps):
+    pending = [url for url in queue if url not in seen_sitemaps]
+    if pending and (len(pages) >= limit or len(seen_sitemaps) >= max_sitemaps):
         truncated = True
     return pages, len(seen_sitemaps), truncated
 

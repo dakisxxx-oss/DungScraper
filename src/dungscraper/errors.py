@@ -51,16 +51,21 @@ _NOT_RETRYABLE = {
 }
 
 
+def _status_retryable(status: int) -> bool:
+    """408, 425, 429, and 5xx can succeed on another try. A site's 403 cannot."""
+    return status in {408, 425, 429} or status >= 500
+
+
 def is_retryable(exc: DungScraperError) -> bool:
     """True when repeating the same call can succeed. A site's 403 is not one of those."""
     if exc.code in _NOT_RETRYABLE:
         return False
     site_status = exc.details.get("status_code") if exc.details else None
-    if isinstance(site_status, int) and site_status != 429 and site_status < 500:
-        return False
+    if isinstance(site_status, int):
+        return _status_retryable(site_status)
     if exc.status == 429 or exc.code.endswith("rate_limited"):
         return True
-    if exc.status in {408, 425, 500, 502, 503, 504}:
+    if _status_retryable(exc.status):
         return True
     return exc.code in {"http_error", "fetch_failed", "search_failed", "reddit_api_error"} and exc.status >= 500
 

@@ -26,7 +26,6 @@ from dungscraper.core.limiter import DomainRateLimiter
 from dungscraper.core.map import map_site
 from dungscraper.core.plan import plan_site
 from dungscraper.core.scrape import scrape_url
-from dungscraper.core.urls import host_key
 from dungscraper.core.search import search_web
 from dungscraper.errors import DungScraperError, tool_error_text
 from dungscraper.models import (
@@ -111,9 +110,10 @@ def build_mcp() -> MCPServer:
         "Reddit URLs work with no API key. RSS and Atom URLs come back as feed items. "
         "For many URLs use batch_scrape. formats: markdown, html, raw_html, links, metadata, structured, screenshot, chunks. "
         "formats=structured returns JSON-LD and OpenGraph and omits Markdown. "
-        "fresh=true skips the response cache. delay_ms is the minimum gap between scrapes of one host in this process (0 to 60000). "
-        "An HTML fetch in this process also waits for robots.txt Crawl-delay, capped at 10 seconds, using the larger of the two. "
-        "Site adapters that skip robots.txt only apply delay_ms. A cache hit does not wait. The first call does not sleep. "
+        "fresh=true skips the response cache. delay_ms is the minimum gap between scrapes of one host (0 to 60000). "
+        "An HTML fetch also waits for robots.txt Crawl-delay, capped at 10 seconds, using the larger of the two. "
+        "Site adapters that skip robots.txt only apply delay_ms. The first call does not sleep. A cache hit does not wait. "
+        "The same rules apply when DUNGSCRAPER_BASE_URL points at a DungScraper server: the server waits, and a cache hit does not. "
         "Set respect_robots false only for a site you are allowed to access."
     ))
     async def scrape(
@@ -146,7 +146,7 @@ def build_mcp() -> MCPServer:
             "actions": _json_list(actions_json, "actions_json"),
             "respect_robots": respect_robots,
             "cache": not fresh,
-            "polite_delay_s": max(0, min(int(delay_ms), 60_000)) / 1000,
+            "delay_ms": max(0, min(int(delay_ms), 60_000)),
             "honor_crawl_delay": True,
         }
         raw = await _dispatch("POST", "/v1/scrape", payload, None)
@@ -777,15 +777,8 @@ def _dump(data) -> str:
 
 
 async def _dispatch(method: str, path: str, payload: dict | None, local) -> str:
-    polite_delay_s = 0.0
-    honor_crawl_delay = False
-    if isinstance(payload, dict):
-        polite_delay_s = float(payload.pop("polite_delay_s", 0) or 0)
-        honor_crawl_delay = bool(payload.pop("honor_crawl_delay", False))
     try:
         if os.environ.get("DUNGSCRAPER_BASE_URL") and current() is None:
-            if path == "/v1/scrape" and polite_delay_s > 0 and payload and payload.get("url"):
-                await _POLITE.wait(host_key(str(payload["url"])), polite_delay_s)
             data = await _remote(method, path, payload)
             return _dump(data)
         services = current()
@@ -798,8 +791,6 @@ async def _dispatch(method: str, path: str, payload: dict | None, local) -> str:
                 client=services.client,
                 cache=services.cache,
                 browser=services.browser,
-                polite_delay_s=polite_delay_s,
-                honor_crawl_delay=honor_crawl_delay,
                 polite_limiter=_POLITE,
             )
             return _dump(data.model_dump(mode="json", exclude_none=True))

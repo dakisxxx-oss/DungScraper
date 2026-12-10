@@ -68,14 +68,16 @@ async def plan_site(
     )
     ordered = order_sitemap_records(entries)
     pages: list[PlanPage] = []
+    left_out_other_host = False
     for record in ordered:
         if not same_site(record.url, request.url, allow_subdomains=False):
+            left_out_other_host = True
             continue
         allowed = True if not respect else await gate.allowed(record.url)
         pages.append(PlanPage(url=record.url, lastmod=record.lastmod, allowed=allowed))
         if len(pages) >= request.limit:
             break
-    if len(pages) < len(ordered):
+    if left_out_other_host:
         notes.append("Sitemap URLs on other hosts were left out.")
 
     checks: list[PlanCheck] = []

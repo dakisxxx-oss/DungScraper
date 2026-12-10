@@ -98,7 +98,7 @@ Entries can be `http://`, `https://`, `socks5://`, `socks5h://`, `socks4://`, or
 dungscraper crawl https://example.com --local --strategy best_first --keywords "pricing,plans" --limit 10 --min-score 0.4 --content-types text/html
 ```
 
-Sitemap URLs are read with `lastmod` when the sitemap entry has one. Dated URLs are queued newest first. Undated URLs keep their document order and are queued after the dated ones. That changes the order of a breadth-first crawl. `best_first` still picks the highest score, and an equal score keeps the earlier queue position.
+Sitemap URLs are read with `lastmod` when the sitemap entry has one. Dated URLs are queued newest first, compared as instants so a UTC offset is not sorted as text. A value that is not a date stays after the ones that parse. Undated URLs keep their document order and are queued after the dated ones. That changes the order of a breadth-first crawl. `best_first` still picks the highest score, and an equal score keeps the earlier queue position.
 
 ## Site plan
 
@@ -112,7 +112,7 @@ dungscraper plan https://example.com --local --limit 50 --check /private,/docs
 
 ## Scrape pacing and structured format
 
-MCP `scrape` accepts `fresh=true` (`dungscraper scrape --fresh`), which sends `cache: false`. `delay_ms` (0 to 60000) is the minimum gap between scrapes of one host in that MCP process. An HTML fetch in this process also applies robots.txt Crawl-delay, using the larger of the two. Site adapters that skip robots.txt apply `delay_ms` only. The first call does not sleep. A response served from cache does not wait. When `DUNGSCRAPER_BASE_URL` is set, this process applies `delay_ms` only and does not read Crawl-delay itself. Crawl already spaces requests and does not add this wait again.
+MCP `scrape` accepts `fresh=true` (`dungscraper scrape --fresh`), which sends `cache: false`. `delay_ms` (0 to 60000) is the minimum gap between scrapes of one host. An HTML fetch also applies robots.txt Crawl-delay, using the larger of the two. Site adapters that skip robots.txt apply `delay_ms` only. The first call does not sleep. A response served from cache does not wait. With `DUNGSCRAPER_BASE_URL`, `delay_ms` and `honor_crawl_delay` are sent on the scrape request and the server applies them, so a cache hit on that server does not sleep. Crawl already spaces requests and does not add this wait again.
 
 `formats` accepts `structured`. `["structured"]` returns JSON-LD and OpenGraph and omits Markdown. Lists that do not name `structured` still include it when the page had any, which is the previous behaviour.
 
