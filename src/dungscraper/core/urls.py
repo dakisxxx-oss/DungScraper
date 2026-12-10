@@ -102,6 +102,28 @@ def dedupe_key(url: str) -> str:
     return urlunsplit((scheme, netloc, path, urlencode(query_pairs), ""))
 
 
+def _is_tracking_param(key: str) -> bool:
+    lowered = key.lower()
+    return lowered in TRACKING_PARAMS or lowered.startswith("utm_")
+
+
+def without_tracking_params(url: str) -> str:
+    """Drop tracking query parameters. Fragments and other parameters stay.
+
+    The named set is the same one ``clean_request_url`` removes before a fetch.
+    Any other ``utm_*`` parameter is removed here too. The string is unchanged
+    when nothing matches, so encoding of an ordinary query is left alone.
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.query:
+        return url
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    kept = [(key, value) for key, value in pairs if not _is_tracking_param(key)]
+    if len(kept) == len(pairs):
+        return url
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
+
+
 def clean_request_url(url: str) -> str:
     """URL we actually fetch: no fragment, no tracking params, userinfo kept."""
     parts = urlsplit(url.strip())

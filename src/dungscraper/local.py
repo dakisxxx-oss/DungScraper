@@ -31,13 +31,13 @@ def _dump(model: Any) -> dict:
     return model.model_dump(mode="json", exclude_none=True)
 
 
-async def local_scrape(url: str, render: str = "auto") -> dict:
+async def local_scrape(url: str, render: str = "auto", *, cache: bool = True) -> dict:
     from dungscraper.core.scrape import scrape_url
     from dungscraper.models import ScrapeRequest
 
     async def work(services: Services) -> dict:
         data = await scrape_url(
-            ScrapeRequest(url=url, render=render),
+            ScrapeRequest(url=url, render=render, cache=cache),
             settings=services.settings,
             client=services.client,
             cache=services.cache,
@@ -59,6 +59,16 @@ async def local_search(request) -> dict:
             cache=services.cache,
             browser=services.browser,
         )
+        return _dump(data)
+
+    return await with_services(work)
+
+
+async def local_plan(request) -> dict:
+    from dungscraper.core.plan import plan_site
+
+    async def work(services: Services) -> dict:
+        data = await plan_site(request, settings=services.settings, client=services.client)
         return _dump(data)
 
     return await with_services(work)

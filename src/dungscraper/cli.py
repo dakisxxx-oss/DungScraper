@@ -24,6 +24,7 @@ from dungscraper.local import (
     local_jobs,
     local_knowledge,
     local_map,
+    local_plan,
     local_research,
     local_scrape,
     local_search,
@@ -35,6 +36,7 @@ from dungscraper.models import (
     JobsRequest,
     KnowledgeRequest,
     MapRequest,
+    PlanRequest,
     ResearchRequest,
     SearchRequest,
 )
@@ -271,6 +273,7 @@ def scrape(
     url: str,
     render: str = typer.Option("auto"),
     local: bool = typer.Option(False, help="Scrape in this process instead of calling the API."),
+    fresh: bool = typer.Option(False, "--fresh", help="Bypass the response cache and fetch again."),
     as_json: bool = typer.Option(False, "--json", help="Print the full JSON response."),
     base_url: Optional[str] = typer.Option(None),
     api_key: Optional[str] = typer.Option(None),
@@ -278,10 +281,13 @@ def scrape(
     """Scrape one URL and print Markdown."""
     try:
         if local:
-            data = asyncio.run(local_scrape(url, render))
+            data = asyncio.run(local_scrape(url, render, cache=not fresh))
         else:
+            options = {"render": render}
+            if fresh:
+                options["cache"] = False
             with _client(base_url, api_key) as client:
-                data = client.scrape(url, render=render)
+                data = client.scrape(url, **options)
         _print(data, as_json, "markdown")
     except DungScraperError as exc:
         _echo_error(exc)
@@ -359,6 +365,28 @@ def map_command(
             typer.echo(link["url"])
         if not links:
             typer.echo("No URLs found.", err=True)
+    except DungScraperError as exc:
+        _echo_error(exc)
+
+
+@app.command()
+def plan(
+    url: str,
+    limit: int = typer.Option(50, min=1, max=500),
+    check: str = typer.Option("", help="Comma-separated paths or URLs to test against robots.txt. They are not fetched."),
+    local: bool = typer.Option(False, "--local", help="Read robots.txt and sitemaps in this process. No browser."),
+    base_url: Optional[str] = typer.Option(None),
+    api_key: Optional[str] = typer.Option(None),
+) -> None:
+    """Show robots.txt rules, Crawl-delay, and sitemap URLs with lastmod. HTTP only."""
+    checks = [part.strip() for part in check.split(",") if part.strip()]
+    try:
+        if local:
+            data = asyncio.run(local_plan(PlanRequest(url=url, limit=limit, check_paths=checks)))
+        else:
+            with _client(base_url, api_key) as client:
+                data = client.plan(url, limit=limit, check_paths=checks)
+        typer.echo(_dump(data))
     except DungScraperError as exc:
         _echo_error(exc)
 

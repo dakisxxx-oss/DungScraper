@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from urllib.parse import urljoin
 
 import httpx
@@ -15,8 +16,18 @@ from dungscraper.log import get_logger
 log = get_logger("dungscraper.sitemap")
 
 
-def parse_sitemap(xml_text: str) -> tuple[list[str], list[str]]:
-    """Return (page URLs, child sitemap URLs)."""
+@dataclass(frozen=True)
+class SitemapRecord:
+    url: str
+    lastmod: str | None = None
+
+
+def _local(tag: str) -> str:
+    return tag.split("}")[-1].lower()
+
+
+def parse_sitemap_records(xml_text: str | bytes) -> tuple[list[SitemapRecord], list[SitemapRecord]]:
+    """Return (page records, child sitemap records). ``lastmod`` is kept when present."""
     if isinstance(xml_text, bytes):
         xml_text = xml_text.decode("utf-8", errors="replace")
     xml_text = xml_text.lstrip("\ufeff").strip()
@@ -24,33 +35,70 @@ def parse_sitemap(xml_text: str) -> tuple[list[str], list[str]]:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
         return [], []
-    tag = root.tag.split("}")[-1].lower()
-    locs = []
+    tag = _local(root.tag)
+    records: list[SitemapRecord] = []
     for element in root.iter():
-        if element.tag.split("}")[-1].lower() == "loc" and element.text:
-            locs.append(element.text.strip())
+        name = _local(element.tag)
+        if name not in {"url", "sitemap"}:
+            continue
+        loc = None
+        lastmod = None
+        for child in list(element):
+            child_name = _local(child.tag)
+            if child_name == "loc" and child.text and loc is None:
+                loc = child.text.strip()
+            elif child_name == "lastmod" and child.text and lastmod is None:
+                lastmod = child.text.strip()
+        if loc:
+            records.append(SitemapRecord(loc, lastmod or None))
     if tag == "sitemapindex":
-        return [], locs
-    if tag == "urlset":
-        return locs, []
-    return locs, []
+        return [], records
+    return records, []
 
 
-async def discover_sitemap_urls(
+def parse_sitemap(xml_text: str) -> tuple[list[str], list[str]]:
+    """Return (page URLs, child sitemap URLs), in document order."""
+    pages, children = parse_sitemap_records(xml_text)
+    return [item.url for item in pages], [item.url for item in children]
+
+
+def order_sitemap_records(records: list[SitemapRecord]) -> list[SitemapRecord]:
+    """Newest ``lastmod`` first. Undated URLs keep their relative order, after dated ones.
+
+    W3C dates and datetimes sort lexicographically when the sitemap uses one shape.
+    """
+    dated = [item for item in records if item.lastmod]
+    undated = [item for item in records if not item.lastmod]
+    dated.sort(key=lambda item: item.lastmod or "", reverse=True)
+    return dated + undated
+
+
+def sitemap_seeds(root_url: str, robots_text: str = "") -> list[str]:
+    """Sitemap URLs from robots.txt, or ``/sitemap.xml`` when robots lists none."""
+    origin = origin_of(root_url)
+    seeds = sitemaps_in_robots(robots_text)
+    if not seeds:
+        seeds = [urljoin(origin + "/", "sitemap.xml")]
+    return list(dict.fromkeys(seeds))
+
+
+async def discover_sitemap_entries(
     client: httpx.AsyncClient,
     root_url: str,
     *,
     limit: int,
     robots_text: str = "",
     max_sitemaps: int = 20,
-) -> list[str]:
-    origin = origin_of(root_url)
-    seeds = sitemaps_in_robots(robots_text)
-    if not seeds:
-        seeds = [urljoin(origin + "/", "sitemap.xml")]
-    queue = list(dict.fromkeys(seeds))
+) -> tuple[list[SitemapRecord], int, bool]:
+    """Return (page records in document order, sitemaps fetched, truncated).
+
+    ``truncated`` is true when the limit or the sitemap cap left URLs unread.
+    """
+    queue = sitemap_seeds(root_url, robots_text)
     seen_sitemaps: set[str] = set()
-    pages: list[str] = []
+    pages: list[SitemapRecord] = []
+    seen_pages: set[str] = set()
+    truncated = False
     while queue and len(pages) < limit and len(seen_sitemaps) < max_sitemaps:
         sitemap_url = queue.pop(0)
         if sitemap_url in seen_sitemaps:
@@ -70,13 +118,38 @@ async def discover_sitemap_urls(
             except Exception:
                 continue
         text = payload.decode("utf-8", errors="replace")
-        found, children = parse_sitemap(text)
+        found, children = parse_sitemap_records(text)
         for child in children:
-            if child not in seen_sitemaps:
-                queue.append(child)
-        for page in found:
-            if page not in pages:
-                pages.append(page)
+            if child.url not in seen_sitemaps:
+                queue.append(child.url)
+        for record in found:
+            if record.url in seen_pages:
+                continue
             if len(pages) >= limit:
+                truncated = True
                 break
-    return pages
+            seen_pages.add(record.url)
+            pages.append(record)
+        if truncated:
+            break
+    if queue and (len(pages) >= limit or len(seen_sitemaps) >= max_sitemaps):
+        truncated = True
+    return pages, len(seen_sitemaps), truncated
+
+
+async def discover_sitemap_urls(
+    client: httpx.AsyncClient,
+    root_url: str,
+    *,
+    limit: int,
+    robots_text: str = "",
+    max_sitemaps: int = 20,
+) -> list[str]:
+    pages, _read, _truncated = await discover_sitemap_entries(
+        client,
+        root_url,
+        limit=limit,
+        robots_text=robots_text,
+        max_sitemaps=max_sitemaps,
+    )
+    return [item.url for item in pages]

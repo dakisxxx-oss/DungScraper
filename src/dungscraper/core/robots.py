@@ -32,6 +32,11 @@ class RobotsGate:
         self._parsed: dict[str, Protego | None] = {}
         self._raw: dict[str, str] = {}
 
+    def known(self, url: str) -> bool:
+        """True when robots.txt was fetched and parsed. A missing file counts. A failed fetch does not."""
+        origin = origin_of(url)
+        return origin in self._parsed and self._parsed.get(origin) is not None
+
     async def raw(self, url: str) -> str:
         origin = origin_of(url)
         if origin not in self._raw:

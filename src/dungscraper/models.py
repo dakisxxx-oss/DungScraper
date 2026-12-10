@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-FORMATS = {"markdown", "html", "raw_html", "links", "metadata", "screenshot", "chunks"}
+FORMATS = {"markdown", "html", "raw_html", "links", "metadata", "screenshot", "chunks", "structured"}
 RenderMode = Literal["auto", "http", "browser"]
 WaitUntil = Literal["commit", "domcontentloaded", "load", "networkidle"]
 
@@ -311,6 +311,71 @@ class MapData(BaseModel):
 class MapResponse(BaseModel):
     success: bool = True
     data: MapData | None = None
+    error: ErrorBody | None = None
+
+
+class PlanRequest(BaseModel):
+    """Robots.txt and sitemap plan. HTTP only: no browser."""
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    url: str
+    limit: int = Field(50, ge=1, le=500)
+    respect_robots: bool | None = Field(
+        None, validation_alias=AliasChoices("respect_robots", "respectRobots")
+    )
+    check_paths: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        validation_alias=AliasChoices("check_paths", "checkPaths"),
+    )
+
+    @field_validator("url")
+    @classmethod
+    def check_url(cls, value: str) -> str:
+        return _http_url(value)
+
+    @field_validator("check_paths", mode="before")
+    @classmethod
+    def split_checks(cls, value):
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
+
+class PlanPage(BaseModel):
+    url: str
+    lastmod: str | None = None
+    allowed: bool = True
+
+
+class PlanCheck(BaseModel):
+    url: str
+    allowed: bool
+
+
+class PlanRobots(BaseModel):
+    respect: bool
+    known: bool
+    allowed: bool
+    crawl_delay_seconds: float | None = None
+    sitemaps: list[str] = Field(default_factory=list)
+
+
+class PlanData(BaseModel):
+    url: str
+    user_agent: str
+    robots: PlanRobots
+    pages: list[PlanPage] = Field(default_factory=list)
+    checks: list[PlanCheck] = Field(default_factory=list)
+    truncated: bool = False
+    sitemaps_read: int = 0
+    notes: list[str] = Field(default_factory=list)
+
+
+class PlanResponse(BaseModel):
+    success: bool = True
+    data: PlanData | None = None
     error: ErrorBody | None = None
 
 

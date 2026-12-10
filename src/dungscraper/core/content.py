@@ -15,6 +15,7 @@ from bs4 import BeautifulSoup
 from markdownify import markdownify
 from readability import Document
 
+from dungscraper.core.urls import without_tracking_params
 from dungscraper.models import LinkItem, PageMetadata
 
 _MD_LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -135,7 +136,7 @@ def extract_links(html: str, base_url: str) -> list[LinkItem]:
         href = anchor["href"].strip()
         if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
             continue
-        absolute = urljoin(base_url, href)
+        absolute = without_tracking_params(urljoin(base_url, href))
         if not absolute.startswith(("http://", "https://")):
             continue
         absolute = absolute.split("#", 1)[0]
@@ -184,8 +185,78 @@ def html_to_markdown(html: str, base_url: str) -> str:
     return cleanup_markdown(absolutize_markdown(rendered or "", base_url))
 
 
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+
+
+def _strip_comments_outside_fences(text: str) -> str:
+    """Remove HTML comments that leaked into prose. Comments inside fenced code stay."""
+    lines = text.split("\n")
+    out: list[str] = []
+    carry: list[str] = []
+    fence = False
+
+    def flush() -> None:
+        nonlocal carry
+        if not carry:
+            return
+        block = "\n".join(carry)
+        out.append(_HTML_COMMENT.sub("", block) if not fence else block)
+        carry = []
+
+    for line in lines:
+        if line.strip().startswith("```"):
+            flush()
+            fence = not fence
+            out.append(line)
+            continue
+        carry.append(line)
+    flush()
+    return "\n".join(out)
+
+
+def _strip_tracking_links(markdown: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        bang, text, target = match.group(1), match.group(2), match.group(3)
+        cleaned = without_tracking_params(target)
+        if cleaned == target:
+            return match.group(0)
+        return f"{bang}[{text}]({cleaned})"
+
+    return _MD_LINK.sub(replace, markdown)
+
+
+def _collapse_duplicate_lines(text: str) -> str:
+    """Drop a repeated prose line. Fenced code and table rows are left as written."""
+    lines = text.split("\n")
+    out: list[str] = []
+    previous: str | None = None
+    fence = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            fence = not fence
+            out.append(line)
+            previous = None
+            continue
+        if (
+            not fence
+            and line.strip()
+            and not line.lstrip().startswith("|")
+            and line == previous
+            and len(line) <= 240
+        ):
+            continue
+        out.append(line)
+        previous = line if line.strip() else None
+    return "\n".join(out)
+
+
 def cleanup_markdown(markdown: str) -> str:
-    text = markdown.replace("\r\n", "\n").replace("\xa0", " ")
+    text = (markdown or "").replace("\r\n", "\n").replace("\xa0", " ")
+    text = text.translate(_ZERO_WIDTH)
+    text = _strip_comments_outside_fences(text)
+    text = _strip_tracking_links(text)
+    text = _collapse_duplicate_lines(text)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

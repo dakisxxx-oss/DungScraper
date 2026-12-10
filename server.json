@@ -9,13 +9,13 @@
     "source": "github",
     "id": "1458295869"
   },
-  "version": "0.7.4",
+  "version": "0.8.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "dungscraper",
-      "version": "0.7.4",
+      "version": "0.8.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -30,7 +30,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/dakisxxx-oss/dungscraper:0.7.4",
+      "identifier": "ghcr.io/dakisxxx-oss/dungscraper:0.8.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"

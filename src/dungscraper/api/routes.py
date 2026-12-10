@@ -18,6 +18,7 @@ from dungscraper.core.extract import extract_structured
 from dungscraper.core.joblinks import find_job_links
 from dungscraper.core.jobs import cancel_crawl, job_view, resume_crawl, start_crawl
 from dungscraper.core.map import map_site
+from dungscraper.core.plan import plan_site
 from dungscraper.core.scrape import scrape_url
 from dungscraper.core.pagetools import extract_css, focus_page
 from dungscraper.core.knowledge import build_knowledge_pack
@@ -48,6 +49,8 @@ from dungscraper.models import (
     KnowledgeResponse,
     MapRequest,
     MapResponse,
+    PlanRequest,
+    PlanResponse,
     ResearchRequest,
     ScrapeRequest,
     ScrapeResponse,
@@ -242,6 +245,20 @@ async def map_urls(body: MapRequest, request: Request) -> MapResponse:
         browser=services.browser,
     )
     return MapResponse(success=True, data=data)
+
+
+@router.post(
+    "/v1/plan",
+    response_model=PlanResponse,
+    response_model_exclude_none=True,
+    tags=["map"],
+    summary="Read robots.txt and sitemaps for one site",
+)
+async def plan(body: PlanRequest, request: Request) -> PlanResponse:
+    body = _cap_anon_request(request, body)
+    services = _services(request)
+    data = await plan_site(body, settings=services.settings, client=services.client)
+    return PlanResponse(success=True, data=data)
 
 
 @router.post(

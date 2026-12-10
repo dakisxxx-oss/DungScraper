@@ -14,7 +14,7 @@ Self-hosted web scraping and crawling for AI agents. One tool turns a URL into M
 - **Public company info.** Business emails with the page where each was found, and job links tagged junior and remote.
 - **Polite.** Respects robots.txt.
 
-Version 0.7.4 keeps PyMuPDF below 2 (`pymupdf>=1.24,<2`) and starts the MCP server when Chromium is not installed. Version 0.7.3 lowers dependency floors to releases that exist on PyPI, so a clean Python 3.12 install resolves (PyMuPDF 2.2 has no musllinux wheel; the floor is 1.24). Version 0.7.2 turns the promotional MCP result line off unless `DUNGSCRAPER_BANNER` is `1`, `true`, `on`, or `yes`, or you pass `dungscraper mcp --banner`. The line is part of the tool result, not a write to stdout. `server.json` is the MCP Registry manifest. Version 0.7.1 checks the `knowledge --out` directory before crawling, keeps `--json` stdout as JSON, and returns an MCP tool error with the HTTP status when a remote API responds with non-JSON text. Version 0.7.0 adds `knowledge`: crawl a site into an llms.txt index, a full-text bundle, and RAG JSONL, with no model (see below). Version 0.6.0 adds bring-your-own proxy rotation with health and backoff, concurrent batch scraping with per-host limits, an optional disk cache, best-first/DFS/BFS crawling with URL scorers and filters, a `research` tool that answers a question with cited passages and no model, and self-host API-key rate limits with a usage endpoint (see below). Version 0.5.0 added an MCP banner (`DUNGSCRAPER_BANNER=0` turns it off), CSS/XPath extraction with no LLM (`extract-css`, `/v1/extract/css`, MCP `extract_fields`), query-focused reading under a token budget (`focus`, `/v1/focus`, MCP `read_focused`), a Jina-style reader at `GET /r/<url>`, Firecrawl-style metadata names and format aliases on `/v1/scrape`, and `dungscraper doctor`. Version 0.4.0 added structured reading of skelbiu.lt and autoplius.lt, a `watch` tool for new ads and price changes, and JSON-LD / OpenGraph data on any page. Version 0.3.2 keeps the 0.2.0 contacts and jobs tools, reads Reddit with no API key, and waits through "preparing your page" interstitials that set a cookie and reload.
+Version 0.8.0 adds `site_plan` (`POST /v1/plan`, MCP `site_plan`, `dungscraper plan`): robots.txt allow/deny, Crawl-delay, and sitemap URLs with `lastmod`, over HTTP and without a browser. Sitemap seeds in a crawl are queued newest `lastmod` first. Markdown links drop the tracking parameters already removed from fetched URLs, plus any other `utm_*` parameter. `formats=structured` returns JSON-LD and OpenGraph without Markdown. MCP `scrape` takes `fresh` and `delay_ms`. Tool errors append JSON with `status`, `retryable`, and `hint`. Version 0.7.4 keeps PyMuPDF below 2 (`pymupdf>=1.24,<2`) and starts the MCP server when Chromium is not installed. Version 0.7.3 lowers dependency floors to releases that exist on PyPI, so a clean Python 3.12 install resolves (PyMuPDF 2.2 has no musllinux wheel; the floor is 1.24). Version 0.7.2 turns the promotional MCP result line off unless `DUNGSCRAPER_BANNER` is `1`, `true`, `on`, or `yes`, or you pass `dungscraper mcp --banner`. The line is part of the tool result, not a write to stdout. `server.json` is the MCP Registry manifest. Version 0.7.1 checks the `knowledge --out` directory before crawling, keeps `--json` stdout as JSON, and returns an MCP tool error with the HTTP status when a remote API responds with non-JSON text. Version 0.7.0 adds `knowledge`: crawl a site into an llms.txt index, a full-text bundle, and RAG JSONL, with no model (see below). Version 0.6.0 adds bring-your-own proxy rotation with health and backoff, concurrent batch scraping with per-host limits, an optional disk cache, best-first/DFS/BFS crawling with URL scorers and filters, a `research` tool that answers a question with cited passages and no model, and self-host API-key rate limits with a usage endpoint (see below). Version 0.5.0 added an MCP banner (`DUNGSCRAPER_BANNER=0` turns it off), CSS/XPath extraction with no LLM (`extract-css`, `/v1/extract/css`, MCP `extract_fields`), query-focused reading under a token budget (`focus`, `/v1/focus`, MCP `read_focused`), a Jina-style reader at `GET /r/<url>`, Firecrawl-style metadata names and format aliases on `/v1/scrape`, and `dungscraper doctor`. Version 0.4.0 added structured reading of skelbiu.lt and autoplius.lt, a `watch` tool for new ads and price changes, and JSON-LD / OpenGraph data on any page. Version 0.3.2 keeps the 0.2.0 contacts and jobs tools, reads Reddit with no API key, and waits through "preparing your page" interstitials that set a cookie and reload.
 
 ## Earlier changes
 
@@ -97,6 +97,26 @@ Entries can be `http://`, `https://`, `socks5://`, `socks5h://`, `socks4://`, or
 ```bash
 dungscraper crawl https://example.com --local --strategy best_first --keywords "pricing,plans" --limit 10 --min-score 0.4 --content-types text/html
 ```
+
+Sitemap URLs are read with `lastmod` when the sitemap entry has one. Dated URLs are queued newest first. Undated URLs keep their document order and are queued after the dated ones. That changes the order of a breadth-first crawl. `best_first` still picks the highest score, and an equal score keeps the earlier queue position.
+
+## Site plan
+
+`POST /v1/plan`, the `site_plan` MCP tool, and `dungscraper plan URL` fetch robots.txt and sitemaps over HTTP. They do not open a browser and they do not fetch the HTML pages.
+
+The result says whether robots.txt was parsed (`robots.known`), whether the start URL is allowed, `crawl_delay_seconds` (the value in the file; a later crawl still caps it at 10 seconds), and the sitemap URLs that were tried. `pages` lists same-host sitemap URLs, newest `lastmod` first, each with `allowed`. Other hosts are left out. `check_paths` tests extra paths or absolute URLs against robots.txt and does not fetch them. `truncated` is true when the limit or the sitemap cap left URLs unread.
+
+```bash
+dungscraper plan https://example.com --local --limit 50 --check /private,/docs
+```
+
+## Scrape pacing and structured format
+
+MCP `scrape` accepts `fresh=true` (`dungscraper scrape --fresh`), which sends `cache: false`. `delay_ms` (0 to 60000) is the minimum gap between scrapes of one host in that MCP process. An HTML fetch in this process also applies robots.txt Crawl-delay, using the larger of the two. Site adapters that skip robots.txt apply `delay_ms` only. The first call does not sleep. A response served from cache does not wait. When `DUNGSCRAPER_BASE_URL` is set, this process applies `delay_ms` only and does not read Crawl-delay itself. Crawl already spaces requests and does not add this wait again.
+
+`formats` accepts `structured`. `["structured"]` returns JSON-LD and OpenGraph and omits Markdown. Lists that do not name `structured` still include it when the page had any, which is the previous behaviour.
+
+MCP errors raised from `DungScraperError` are `code: message` followed by JSON: `status`, `retryable`, and `hint` when one applies. The REST error body includes `retryable` and `hint` too.
 
 ## Knowledge pack
 

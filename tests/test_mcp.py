@@ -22,6 +22,7 @@ async def test_mcp_tools_are_registered():
         "find_contacts_tool",
         "find_jobs_tool",
         "knowledge_pack",
+        "site_plan",
     } <= names
     scrape = next(tool for tool in tools if tool.name == "scrape")
     description = (scrape.description or "").lower()

@@ -18,7 +18,7 @@ from dungscraper.core.fetch import BrowserManager
 from dungscraper.core.limiter import DomainRateLimiter, polite_interval
 from dungscraper.core.robots import RobotsGate
 from dungscraper.core.scrape import scrape_url
-from dungscraper.core.sitemap import discover_sitemap_urls
+from dungscraper.core.sitemap import discover_sitemap_entries, order_sitemap_records
 from dungscraper.core.urls import dedupe_key, extension_skipped, host_key, path_matches, same_site
 from dungscraper.errors import DungScraperError
 from dungscraper.log import get_logger
@@ -137,7 +137,10 @@ async def crawl_site(
     if not resumed and request.use_sitemap and request.max_depth >= 1:
         robots_text = await gate.raw(root) if respect else ""
         try:
-            sitemap_urls = await discover_sitemap_urls(client, root, limit=request.limit * 3, robots_text=robots_text)
+            entries, _read, _truncated = await discover_sitemap_entries(
+                client, root, limit=request.limit * 3, robots_text=robots_text
+            )
+            sitemap_urls = [item.url for item in order_sitemap_records(entries)]
         except Exception as exc:
             log.info("sitemap discovery failed", extra={"data": {"error": str(exc)}})
             sitemap_urls = []

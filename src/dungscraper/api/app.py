@@ -16,7 +16,7 @@ from starlette.requests import Request as StarletteRequest
 from dungscraper import __version__
 from dungscraper.api.routes import router
 from dungscraper.config import Settings, get_settings
-from dungscraper.errors import DungScraperError
+from dungscraper.errors import DungScraperError, error_hint, is_retryable
 from dungscraper.log import get_logger
 from dungscraper.mcp_server import build_mcp
 from dungscraper.playground import PLAYGROUND_HTML
@@ -85,15 +85,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(DungScraperError)
     async def dungscraper_error(_request: Request, exc: DungScraperError):
-        body = {
-            "success": False,
-            "error": {
-                "code": exc.code,
-                "message": exc.message,
-                "details": exc.details,
-                "request_id": request_id_var.get(),
-            },
+        error = {
+            "code": exc.code,
+            "message": exc.message,
+            "details": exc.details,
+            "request_id": request_id_var.get(),
+            "retryable": is_retryable(exc),
         }
+        hint = error_hint(exc)
+        if hint:
+            error["hint"] = hint
+        body = {"success": False, "error": error}
         return JSONResponse(status_code=exc.status, content=body, headers=exc.headers or None)
 
     @app.exception_handler(RequestValidationError)
@@ -107,6 +109,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "message": "Request validation failed.",
                     "details": {"errors": jsonable_encoder(exc.errors())},
                     "request_id": request_id_var.get(),
+                    "retryable": False,
+                    "hint": "Check the field names and types against the tool or API schema.",
                 },
             },
         )
