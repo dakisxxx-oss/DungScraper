@@ -101,6 +101,9 @@ class DungScraper:
     def map(self, url: str, **options: Any) -> dict[str, Any]:
         return self._request("POST", "/v1/map", {"url": url, **options})["data"]
 
+    def plan(self, url: str, **options: Any) -> dict[str, Any]:
+        return self._request("POST", "/v1/plan", {"url": url, **options})["data"]
+
     def search(self, query: str, **options: Any) -> dict[str, Any]:
         return self._request("POST", "/v1/search", {"query": query, **options})["data"]
 

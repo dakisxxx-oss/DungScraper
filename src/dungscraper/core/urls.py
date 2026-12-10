@@ -5,7 +5,7 @@ from __future__ import annotations
 import fnmatch
 import re
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from dungscraper.errors import DungScraperError
 
@@ -100,6 +100,37 @@ def dedupe_key(url: str) -> str:
     ]
     query_pairs.sort()
     return urlunsplit((scheme, netloc, path, urlencode(query_pairs), ""))
+
+
+def _is_tracking_param(key: str) -> bool:
+    lowered = key.lower()
+    return lowered in TRACKING_PARAMS or lowered.startswith("utm_")
+
+
+def without_tracking_params(url: str) -> str:
+    """Drop tracking query parameters. Fragments and other parameters stay.
+
+    The named set is the same one ``clean_request_url`` removes before a fetch.
+    Any other ``utm_*`` parameter is removed here too. The string is unchanged
+    when nothing matches, so encoding of an ordinary query is left alone.
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.query:
+        return url
+    kept: list[str] = []
+    removed = False
+    for piece in parts.query.split("&"):
+        raw_key = piece.split("=", 1)[0]
+        key = unquote(raw_key.replace("+", " "))
+        if not piece:
+            continue
+        if _is_tracking_param(key):
+            removed = True
+            continue
+        kept.append(piece)
+    if not removed:
+        return url
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "&".join(kept), parts.fragment))
 
 
 def clean_request_url(url: str) -> str:

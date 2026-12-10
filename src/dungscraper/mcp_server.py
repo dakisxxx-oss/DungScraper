@@ -22,10 +22,12 @@ from dungscraper.core.contacts import find_contacts
 from dungscraper.core.extract import extract_structured
 from dungscraper.core.joblinks import find_job_links
 from dungscraper.core.jobs import job_view, start_crawl
+from dungscraper.core.limiter import DomainRateLimiter
 from dungscraper.core.map import map_site
+from dungscraper.core.plan import plan_site
 from dungscraper.core.scrape import scrape_url
 from dungscraper.core.search import search_web
-from dungscraper.errors import DungScraperError
+from dungscraper.errors import DungScraperError, tool_error_text
 from dungscraper.models import (
     ChunkRequest,
     ContactsRequest,
@@ -33,13 +35,19 @@ from dungscraper.models import (
     ExtractRequest,
     JobsRequest,
     MapRequest,
+    PlanRequest,
     ScrapeRequest,
     SearchRequest,
 )
 from dungscraper.services import current, startup
 
+# One limiter for this process so delay_ms and Crawl-delay apply across scrape calls.
+_POLITE = DomainRateLimiter()
+
+
 INSTRUCTIONS = (
-    "DungScraper reads the web for you. Use scrape for one URL, map_site to list URLs, "
+    "DungScraper reads the web for you. Use site_plan before a crawl to read robots.txt and sitemap lastmod over HTTP. "
+    "Use scrape for one URL, map_site to list URLs, "
     "crawl to read many pages on one site, search_web to search and read the top hits, "
     "extract to pull JSON, and chunk_text to split Markdown for retrieval. "
     "scrape tries HTTP first and uses a browser when the page needs JavaScript. "
@@ -100,7 +108,12 @@ def build_mcp() -> MCPServer:
         "Markdown is clipped to max_chars (default 12000). Pass offset=truncation.next_offset to read the rest. "
         "When the page has headings, outline lists each heading and the offset to jump to it. "
         "Reddit URLs work with no API key. RSS and Atom URLs come back as feed items. "
-        "For many URLs use batch_scrape. formats: markdown, html, raw_html, links, metadata, screenshot, chunks. "
+        "For many URLs use batch_scrape. formats: markdown, html, raw_html, links, metadata, structured, screenshot, chunks. "
+        "formats=structured returns JSON-LD and OpenGraph and omits Markdown. "
+        "fresh=true skips the response cache. delay_ms is the minimum gap between scrapes of one host (0 to 60000). "
+        "An HTML fetch also waits for robots.txt Crawl-delay, capped at 10 seconds, using the larger of the two. "
+        "Site adapters that skip robots.txt only apply delay_ms. The first call does not sleep. A cache hit does not wait. "
+        "The same rules apply when DUNGSCRAPER_BASE_URL points at a DungScraper server: the server waits, and a cache hit does not. "
         "Set respect_robots false only for a site you are allowed to access."
     ))
     async def scrape(
@@ -117,6 +130,8 @@ def build_mcp() -> MCPServer:
         respect_robots: bool = True,
         max_chars: int = 12000,
         offset: int = 0,
+        fresh: bool = False,
+        delay_ms: int = 0,
     ) -> str:
         payload = {
             "url": url,
@@ -130,6 +145,9 @@ def build_mcp() -> MCPServer:
             "proxy": proxy or None,
             "actions": _json_list(actions_json, "actions_json"),
             "respect_robots": respect_robots,
+            "cache": not fresh,
+            "delay_ms": max(0, min(int(delay_ms), 60_000)),
+            "honor_crawl_delay": True,
         }
         raw = await _dispatch("POST", "/v1/scrape", payload, None)
         return _dump(clip_payload(json.loads(raw), max_chars=_bounded(max_chars), offset=offset))
@@ -189,7 +207,9 @@ def build_mcp() -> MCPServer:
         "(a pattern with https:// matches the full URL). strategy: bfs (default), dfs, or best_first, which always "
         "fetches the highest-scoring link next. Scores combine keyword match in the link text and URL, depth, "
         "freshness (years in the URL) and same-site authority; pass keywords (comma-separated) to steer best_first. "
-        "min_score drops weak links, content_types (for example text/html) filters pages."
+        "min_score drops weak links, content_types (for example text/html) filters pages. "
+        "Sitemap seeds are queued newest lastmod first, so a breadth-first crawl reads fresher sitemap URLs before older ones. "
+        "Undated sitemap URLs keep their document order after the dated ones."
     ))
     async def crawl(
         url: str,
@@ -264,6 +284,40 @@ def build_mcp() -> MCPServer:
             return data.model_dump(mode="json")
 
         return await _dispatch("POST", "/v1/map", payload, local)
+
+    @mcp.tool(
+        name="site_plan",
+        description=(
+            "Read robots.txt and sitemaps for one site over HTTP. No browser. "
+            "Returns whether the start URL is allowed for DungScraperBot, Crawl-delay in seconds, "
+            "sitemap URLs, and page URLs with lastmod when the sitemap has it (newest first, same host only). "
+            "check_paths is a comma-separated list of paths or absolute URLs to test against robots.txt. "
+            "Those paths are not fetched. limit caps the page list (default 50, max 500). "
+            "Use this before crawl when you need to know what is allowed and which URLs look fresh."
+        ),
+    )
+    async def site_plan(
+        url: str,
+        limit: int = 50,
+        respect_robots: bool = True,
+        check_paths: str = "",
+    ) -> str:
+        payload = {
+            "url": url,
+            "limit": max(1, min(int(limit), 500)),
+            "respect_robots": respect_robots,
+            "check_paths": _csv(check_paths),
+        }
+
+        async def local(services):
+            data = await plan_site(
+                PlanRequest.model_validate(payload),
+                settings=services.settings,
+                client=services.client,
+            )
+            return data.model_dump(mode="json")
+
+        return await _dispatch("POST", "/v1/plan", payload, local)
 
     @mcp.tool(
         name="search_web",
@@ -737,6 +791,7 @@ async def _dispatch(method: str, path: str, payload: dict | None, local) -> str:
                 client=services.client,
                 cache=services.cache,
                 browser=services.browser,
+                polite_limiter=_POLITE,
             )
             return _dump(data.model_dump(mode="json", exclude_none=True))
         if path == "/v1/crawl":
@@ -749,7 +804,7 @@ async def _dispatch(method: str, path: str, payload: dict | None, local) -> str:
     except ToolError:
         raise
     except DungScraperError as exc:
-        raise ToolError(f"{exc.code}: {exc.message}") from exc
+        raise ToolError(tool_error_text(exc)) from exc
     except ValueError as exc:
         raise ToolError(str(exc)) from exc
 

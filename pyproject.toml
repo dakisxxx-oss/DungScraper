@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dungscraper"
-version = "0.7.4"
+version = "0.8.0"
 description = "Local MCP for AI agents: scrape, crawl, research, llms.txt knowledge packs, and CSS extract. No API key."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"

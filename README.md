@@ -2,10 +2,10 @@
 
 <p align="center">
 <a href="https://pypi.org/project/dungscraper/"><img alt="PyPI" src="https://img.shields.io/pypi/v/dungscraper"></a>
-<img alt="version" src="https://img.shields.io/badge/version-0.7.4-2dd4bf">
+<img alt="version" src="https://img.shields.io/badge/version-0.8.0-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
-<img alt="tests" src="https://img.shields.io/badge/tests-234%20passing-22c55e">
+<img alt="tests" src="https://img.shields.io/badge/tests-250%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
 <a href="https://mcprush.com/to/dungscraper-mcp?ref=badge"><img alt="DungScraper MCP on mcprush" src="https://mcprush.com/badge/dungscraper-mcp/score.svg"></a>
@@ -63,12 +63,12 @@ Or `POST /v1/scrape` with `{"url":"https://example.com"}` and no Authorization h
 
 | | |
 |---|---|
-| **Clean Markdown** | Main content with tables, code and links. HTTP first, a real browser when the page needs JavaScript. |
+| **Clean Markdown** | Main content with tables, code and links. HTTP first, a real browser when the page needs JavaScript. Links outside code fences drop the tracking parameters already removed before a fetch, plus any other `utm_*` parameter. Zero-width spaces and HTML comments outside code fences are removed. Joiners used by emoji stay. Repeated prose lines are kept. |
 | **Token-budget reading** | `read_focused` ranks sections by your question (BM25) and returns only what fits. The demo above sends 278 tokens instead of 12,069. |
 | **Extraction with no LLM** | `extract_fields` takes a CSS or XPath schema, with lists and nesting, and returns JSON. Fast, free and repeatable. |
 | **Knowledge pack** | `knowledge` crawls a site into `llms.txt` (the [llmstxt.org](https://llmstxt.org/) index), `llms-full.txt` (the page Markdown in one file; a documentation-site convention, not part of that spec), and `chunks.jsonl` for RAG. Descriptions come from the meta description, schema.org JSON-LD, or the opening paragraph. No model and no API key. Links are the pages that were read. |
 | **Research with citations** | `research` searches, reads the top pages, follows promising links within a page and time budget, and returns ranked passages with source URLs and a cited brief. No LLM needed. Add your own OpenAI or Anthropic key for a written answer. |
-| **Deep crawl strategies** | `bfs`, `dfs` or `best_first` crawling. Links are scored by keywords in the text and URL, depth, freshness and same-site authority. Include/exclude patterns, content-type filter, `min_score`. |
+| **Deep crawl strategies** | `bfs`, `dfs` or `best_first` crawling. Links are scored by keywords in the text and URL, depth, freshness and same-site authority. Include/exclude patterns, content-type filter, `min_score`. Sitemap seeds are queued newest `lastmod` first. |
 | **Proxies and scale** | Bring your own proxies (HTTP or SOCKS) with per-site stickiness, health tracking, backoff, and retry on 403/429 with the next proxy, on both the HTTP and browser paths. Batch scrape up to 200 URLs with global and per-host limits and spacing. Optional disk cache. |
 | **Self-host ready** | One-command installer, Dockerfile with health check, compose file, optional anonymous public access with per-IP limits, API keys, `/v1/usage`, and Render, Fly and Railway templates. See [DEPLOY.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/docs/DEPLOY.md). |
 | **Crawl, map, search** | Crawl a site, list its URLs, search the web. |
@@ -108,11 +108,13 @@ Where DungScraper is the weaker tool, plainly:
 - **Scale is one machine** (or a few replicas whose rate-limit counters are separate). Crawl4AI's deep-crawl scorers and filters are more numerous.
 - It is a young project with fewer users and less mileage than the others.
 
-The official MCP Registry name is `io.github.dakisxxx-oss/dungscraper`. The manifest is [`server.json`](server.json). It lists the PyPI package and `ghcr.io/dakisxxx-oss/dungscraper`. Publishing that entry is a separate step from this repository.
+The official MCP Registry name is `io.github.dakisxxx-oss/dungscraper`. The manifest is [`server.json`](server.json). It lists the PyPI package and `ghcr.io/dakisxxx-oss/dungscraper`. A published GitHub release runs [publish-pypi.yml](.github/workflows/publish-pypi.yml), which uploads the package with PyPI trusted publishing and then publishes that manifest with `mcp-publisher`. The registry publish waits until the matching GHCR tag exists, because the manifest lists the image. No extra secret is stored in the repository.
 
 ## MCP tools
 
-`scrape` · `batch_scrape` · `crawl` · `crawl_status` · `map_site` · `search_web` · `research` · `knowledge_pack` · `extract` · `chunk_text` · `reddit` · `read_feed` · `watch_page_tool` · `read_focused` · `extract_fields` · `find_contacts_tool` · `find_jobs_tool`
+`scrape` · `batch_scrape` · `crawl` · `crawl_status` · `map_site` · `site_plan` · `search_web` · `research` · `knowledge_pack` · `extract` · `chunk_text` · `reddit` · `read_feed` · `watch_page_tool` · `read_focused` · `extract_fields` · `find_contacts_tool` · `find_jobs_tool`
+
+`site_plan` reads robots.txt and sitemaps over HTTP (no browser) and returns whether the URL is allowed, Crawl-delay, and same-host page URLs with `lastmod` when the sitemap has it. `scrape` accepts `fresh=true` to skip the cache and `delay_ms` to space requests to one host. An HTML fetch also waits for Crawl-delay, capped at 10 seconds, using the larger of `delay_ms` and Crawl-delay. Site adapters that skip robots.txt only apply `delay_ms`. The first call does not sleep, and a cache hit does not wait. With `DUNGSCRAPER_BASE_URL`, the server applies the same wait, so a cache hit there does not sleep either. `formats=structured` returns JSON-LD and OpenGraph and leaves out Markdown. A tool error is `code: message` plus a JSON object with `status`, `retryable`, and `hint`.
 
 ```bash
 dungscraper scrape https://example.com --local          # Markdown
@@ -121,6 +123,7 @@ dungscraper extract-css https://news.ycombinator.com --schema '{"baseSelector":"
 dungscraper research "How does BM25 ranking work?" --max-pages 5
 dungscraper knowledge https://example.com --out ./pack --limit 20
 curl -s http://127.0.0.1:8741/v1/knowledge -H 'content-type: application/json' -d '{"url":"https://example.com","limit":20}'
+dungscraper plan https://example.com --local --limit 50 --check /private,/docs
 dungscraper crawl https://example.com --local --strategy best_first --keywords "pricing,plans" --limit 10
 dungscraper batch https://example.com https://example.org --concurrency 4 --per-host 1 --delay-ms 500
 DUNGSCRAPER_PROXIES="http://user:pass@proxy1:8080,socks5://proxy2:1080" dungscraper scrape https://example.com --local

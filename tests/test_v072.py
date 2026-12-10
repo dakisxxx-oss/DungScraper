@@ -71,7 +71,7 @@ def test_registry_manifest_matches_package():
 
     assert manifest["$schema"] == "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
     assert manifest["name"] == SERVER_NAME
-    assert manifest["version"] == __version__ == "0.7.4"
+    assert manifest["version"] == __version__ == "0.8.0"
     assert 1 <= len(manifest["description"]) <= 100
     assert manifest["repository"]["url"] == "https://github.com/dakisxxx-oss/DungScraper"
     assert manifest["repository"]["source"] == "github"

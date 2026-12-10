@@ -15,6 +15,7 @@ from bs4 import BeautifulSoup
 from markdownify import markdownify
 from readability import Document
 
+from dungscraper.core.urls import without_tracking_params
 from dungscraper.models import LinkItem, PageMetadata
 
 _MD_LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -135,7 +136,7 @@ def extract_links(html: str, base_url: str) -> list[LinkItem]:
         href = anchor["href"].strip()
         if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
             continue
-        absolute = urljoin(base_url, href)
+        absolute = without_tracking_params(urljoin(base_url, href))
         if not absolute.startswith(("http://", "https://")):
             continue
         absolute = absolute.split("#", 1)[0]
@@ -184,8 +185,128 @@ def html_to_markdown(html: str, base_url: str) -> str:
     return cleanup_markdown(absolutize_markdown(rendered or "", base_url))
 
 
+# ZWSP, word joiner, BOM, and soft hyphen. U+200C and U+200D stay: they shape emoji and some scripts.
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u2060\ufeff\u00ad"), None)
+
+
+def _strip_comments_outside_fences(text: str) -> str:
+    """Remove HTML comments in prose, including one that runs across a fence line.
+
+    A comment that is already inside a fenced block is kept. A comment that starts
+    in prose and then crosses a fence is removed through its close, fence markers included.
+    """
+    lines = text.split("\n")
+    result: list[str] = []
+    fence = False
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if fence:
+            result.append(line)
+            if line.strip().startswith("```"):
+                fence = False
+            index += 1
+            continue
+        if line.strip().startswith("```") and "<!--" not in line:
+            result.append(line)
+            fence = True
+            index += 1
+            continue
+        if "<!--" in line:
+            while True:
+                start = line.find("<!--")
+                if start == -1:
+                    break
+                end = line.find("-->", start + 4)
+                if end == -1:
+                    break
+                line = line[:start] + line[end + 3 :]
+            if "<!--" in line:
+                prefix = line[: line.find("<!--")]
+                scan = index + 1
+                while scan < len(lines) and "-->" not in lines[scan]:
+                    scan += 1
+                if scan >= len(lines):
+                    # No close. Keep the rest of the page, including later code fences.
+                    result.append(lines[index])
+                    result.extend(lines[index + 1 :])
+                    return "\n".join(result)
+                line = prefix + lines[scan].split("-->", 1)[1]
+                index = scan
+        result.append(line)
+        index += 1
+    return "\n".join(result)
+
+
+def _strip_tracking_links(markdown: str) -> str:
+    """Drop tracking parameters from Markdown links, including one pair of parentheses in the URL."""
+    out: list[str] = []
+    index = 0
+    length = len(markdown)
+    while index < length:
+        bang = markdown[index] == "!"
+        label_at = index + 1 if bang else index
+        if label_at < length and markdown[label_at] == "[":
+            close = markdown.find("]", label_at + 1, label_at + 1 + 500)
+            if close != -1 and close + 1 < length and markdown[close + 1] == "(":
+                depth = 1
+                cursor = close + 2
+                # An unmatched opener must not rescan the rest of a long page.
+                scan_end = min(length, cursor + 2048)
+                while cursor < scan_end and depth:
+                    char = markdown[cursor]
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        depth -= 1
+                    cursor += 1
+                if depth == 0:
+                    inside = markdown[close + 2 : cursor - 1]
+                    url, separator, title = inside.partition(" ")
+                    cleaned = without_tracking_params(url)
+                    if cleaned != url:
+                        prefix = "!" if bang else ""
+                        label = markdown[label_at : close + 1]
+                        rest = f"{separator}{title}" if separator else ""
+                        out.append(f"{prefix}{label}({cleaned}{rest})")
+                        index = cursor
+                        continue
+        out.append(markdown[index])
+        index += 1
+    return "".join(out)
+
+
+def _outside_fences(text: str, transform) -> str:
+    """Apply transform to prose. Fenced code is copied through."""
+    lines = text.split("\n")
+    out: list[str] = []
+    buf: list[str] = []
+    fence = False
+
+    def flush() -> None:
+        nonlocal buf
+        if not buf:
+            return
+        block = "\n".join(buf)
+        out.append(block if fence else transform(block))
+        buf = []
+
+    for line in lines:
+        if line.strip().startswith("```"):
+            flush()
+            fence = not fence
+            out.append(line)
+            continue
+        buf.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def cleanup_markdown(markdown: str) -> str:
-    text = markdown.replace("\r\n", "\n").replace("\xa0", " ")
+    text = (markdown or "").replace("\r\n", "\n").replace("\xa0", " ")
+    text = _strip_comments_outside_fences(text)
+    text = _outside_fences(text, lambda block: block.translate(_ZERO_WIDTH))
+    text = _outside_fences(text, _strip_tracking_links)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
