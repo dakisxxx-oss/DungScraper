@@ -60,10 +60,13 @@ async def plan_site(
     if not respect:
         notes.append("respect_robots is false, so allowed is reported true and the file is not enforced.")
 
+    # Read past the page limit, then keep the newest same-host URLs. The cap stays
+    # small so a huge sitemap cannot fill a 0.5 GB host. Other hosts do not count.
+    window = min(2000, max(request.limit * 8, request.limit))
     entries, read, truncated = await discover_sitemap_entries(
         client,
         request.url,
-        limit=request.limit,
+        limit=window,
         robots_text=raw,
     )
     ordered = order_sitemap_records(entries)
@@ -87,6 +90,7 @@ async def plan_site(
         if target is None or target in seen_checks:
             continue
         seen_checks.add(target)
+        assert_public_url(target, allow_private=settings.allow_private_networks)
         allowed = True if not respect else await gate.allowed(target)
         checks.append(PlanCheck(url=target, allowed=allowed))
 

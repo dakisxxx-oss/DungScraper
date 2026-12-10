@@ -5,7 +5,7 @@
 <img alt="version" src="https://img.shields.io/badge/version-0.8.0-2dd4bf">
 <img alt="license" src="https://img.shields.io/badge/license-MIT-f59e0b">
 <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
-<img alt="tests" src="https://img.shields.io/badge/tests-247%20passing-22c55e">
+<img alt="tests" src="https://img.shields.io/badge/tests-248%20passing-22c55e">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-ready-818cf8">
 <img alt="no api key" src="https://img.shields.io/badge/API%20key-not%20needed-f472b6">
 <a href="https://mcprush.com/to/dungscraper-mcp?ref=badge"><img alt="DungScraper MCP on mcprush" src="https://mcprush.com/badge/dungscraper-mcp/score.svg"></a>
@@ -63,7 +63,7 @@ Or `POST /v1/scrape` with `{"url":"https://example.com"}` and no Authorization h
 
 | | |
 |---|---|
-| **Clean Markdown** | Main content with tables, code and links. HTTP first, a real browser when the page needs JavaScript. Links drop the tracking parameters already removed before a fetch, plus any other `utm_*` parameter. Zero-width characters and HTML comments outside code fences are removed. Repeated prose lines are kept. |
+| **Clean Markdown** | Main content with tables, code and links. HTTP first, a real browser when the page needs JavaScript. Links outside code fences drop the tracking parameters already removed before a fetch, plus any other `utm_*` parameter. Zero-width spaces and HTML comments outside code fences are removed. Joiners used by emoji stay. Repeated prose lines are kept. |
 | **Token-budget reading** | `read_focused` ranks sections by your question (BM25) and returns only what fits. The demo above sends 278 tokens instead of 12,069. |
 | **Extraction with no LLM** | `extract_fields` takes a CSS or XPath schema, with lists and nesting, and returns JSON. Fast, free and repeatable. |
 | **Knowledge pack** | `knowledge` crawls a site into `llms.txt` (the [llmstxt.org](https://llmstxt.org/) index), `llms-full.txt` (the page Markdown in one file; a documentation-site convention, not part of that spec), and `chunks.jsonl` for RAG. Descriptions come from the meta description, schema.org JSON-LD, or the opening paragraph. No model and no API key. Links are the pages that were read. |

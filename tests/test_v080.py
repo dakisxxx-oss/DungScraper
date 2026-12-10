@@ -20,7 +20,7 @@ from dungscraper.core.scrape import _apply_formats, scrape_url
 from dungscraper.core.sitemap import discover_sitemap_entries, order_sitemap_records, parse_sitemap, parse_sitemap_records
 from dungscraper.core.sitemap import SitemapRecord
 from dungscraper.core.urls import without_tracking_params
-from dungscraper.errors import DungScraperError, is_retryable, tool_error_text
+from dungscraper.errors import DungScraperAPIError, DungScraperError, is_retryable, tool_error_text
 from dungscraper.models import FORMATS, CrawlRequest, PlanRequest, ScrapeData, ScrapeOptions, ScrapeRequest
 
 
@@ -73,6 +73,10 @@ def test_cleanup_markdown_strips_noise_and_keeps_code():
     assert "Hello world" in cleaned
     assert "\u200b" not in cleaned.split("```", 1)[0]
     assert "keep\u200bme" in cleaned
+    assert "👨\u200d👩" in cleanup_markdown("Family 👨\u200d👩 stays.\n")
+    assert "later fence" in cleanup_markdown("Note <!-- draft\n```\nlater fence\n```\n")
+    fenced = cleanup_markdown("```\n[docs](https://example.com/a?utm_source=x)\n```\n")
+    assert "utm_source" in fenced
     assert "<!-- ad -->" not in cleaned
     assert "<!-- keep -->" in cleaned
     assert "hidden" not in cleaned
@@ -87,6 +91,7 @@ def test_cleanup_markdown_strips_noise_and_keeps_code():
 
 def test_tracking_params_keep_fragment_and_other_query():
     assert without_tracking_params("https://example.com/a?id=2&fbclid=abc#top") == "https://example.com/a?id=2#top"
+    assert without_tracking_params("https://example.com/a?flag&utm_source=x") == "https://example.com/a?flag"
     assert without_tracking_params("https://example.com/a?id=2") == "https://example.com/a?id=2"
     links = extract_links('<a href="a?utm_medium=email&id=3">A</a>', "https://example.com/dir/page")
     assert links[0].url == "https://example.com/dir/a?id=3"
@@ -122,6 +127,18 @@ def test_sitemap_lastmod_and_order():
         ]
     )
     assert [item.url for item in zoned] == ["https://example.com/utc", "https://example.com/offset"]
+    partial = order_sitemap_records(
+        [
+            SitemapRecord("https://example.com/year", "2024"),
+            SitemapRecord("https://example.com/month", "2024-05"),
+            SitemapRecord("https://example.com/day", "2024-06-01"),
+        ]
+    )
+    assert [item.url for item in partial] == [
+        "https://example.com/day",
+        "https://example.com/month",
+        "https://example.com/year",
+    ]
 
 
 def test_structured_format_drops_markdown_and_keeps_json_ld():
@@ -159,6 +176,15 @@ def test_tool_error_text_is_parseable():
     assert is_retryable(busy) is True
     assert is_retryable(DungScraperError("http_error", "timeout", status=502, details={"status_code": 408})) is True
     assert is_retryable(DungScraperError("http_error", "early", status=502, details={"status_code": 425})) is True
+    limited = DungScraperError("reddit_rate_limited", "slow", status=502, details={"status_code": 403})
+    assert is_retryable(limited) is True
+    sdk_blocked = DungScraperAPIError(
+        "http_error",
+        "empty",
+        status=502,
+        payload={"success": False, "error": {"code": "http_error", "retryable": False, "details": {"status_code": 403}}},
+    )
+    assert is_retryable(sdk_blocked) is False
     assert json.loads(tool_error_text(busy)[tool_error_text(busy).rfind("{") :])["retryable"] is True
 
 
@@ -312,6 +338,28 @@ async def test_scrape_cache_false_and_crawl_delay_spacing():
         )
         elapsed = time.perf_counter() - started
     assert elapsed >= 0.15
+
+
+@pytest.mark.asyncio
+async def test_plan_check_path_does_not_fetch_a_private_host():
+    seen: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host or "")
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        return httpx.Response(404, text="missing")
+
+    transport = httpx.MockTransport(handle)
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(DungScraperError) as caught:
+            await plan_site(
+                PlanRequest(url="https://example.com/", check_paths=["http://127.0.0.1/admin"]),
+                settings=_settings(allow_private_networks=False),
+                client=client,
+            )
+    assert caught.value.code == "blocked_url"
+    assert "127.0.0.1" not in seen
 
 
 @pytest.mark.asyncio

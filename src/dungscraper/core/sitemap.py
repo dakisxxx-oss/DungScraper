@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -63,18 +64,36 @@ def parse_sitemap(xml_text: str) -> tuple[list[str], list[str]]:
     return [item.url for item in pages], [item.url for item in children]
 
 
+def _partial_lastmod(text: str) -> datetime | None:
+    """W3C allows YYYY and YYYY-MM. Those become UTC midnight on 1 January or the 1st."""
+    if re.fullmatch(r"\d{4}", text):
+        year = int(text)
+        if 1900 <= year <= 9999:
+            return datetime(year, 1, 1, tzinfo=timezone.utc)
+        return None
+    if re.fullmatch(r"\d{4}-\d{2}", text):
+        year_text, month_text = text.split("-")
+        year, month = int(year_text), int(month_text)
+        if 1900 <= year <= 9999 and 1 <= month <= 12:
+            return datetime(year, month, 1, tzinfo=timezone.utc)
+    return None
+
+
 def _lastmod_key(value: str) -> tuple:
     """Sort key: parsed instants newest-first, then unparsed text, stable for ties.
 
-    Naive values are treated as UTC. A value that is not ISO-8601 sorts after parsed ones.
+    Naive values are treated as UTC. YYYY and YYYY-MM are accepted. Anything else sorts after.
     """
     text = value.strip()
+    partial = _partial_lastmod(text)
+    if partial is not None:
+        return (0, -partial.timestamp())
     if text.endswith("Z"):
         text = text[:-1] + "+00:00"
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
-        return (1, text)
+        return (1, value.strip())
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return (0, -parsed.timestamp())

@@ -56,14 +56,35 @@ def _status_retryable(status: int) -> bool:
     return status in {408, 425, 429} or status >= 500
 
 
+def _server_retryable(exc: DungScraperError) -> bool | None:
+    """The retryable flag or site status from an API error body, when the SDK stored one."""
+    payload = exc.details.get("payload") if exc.details else None
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    if not isinstance(error, dict):
+        return None
+    if isinstance(error.get("retryable"), bool):
+        return error["retryable"]
+    nested = error.get("details")
+    if isinstance(nested, dict) and isinstance(nested.get("status_code"), int):
+        return _status_retryable(nested["status_code"])
+    return None
+
+
 def is_retryable(exc: DungScraperError) -> bool:
     """True when repeating the same call can succeed. A site's 403 is not one of those."""
     if exc.code in _NOT_RETRYABLE:
         return False
+    if exc.code.endswith("rate_limited"):
+        return True
+    reported = _server_retryable(exc)
+    if reported is not None:
+        return reported
     site_status = exc.details.get("status_code") if exc.details else None
     if isinstance(site_status, int):
         return _status_retryable(site_status)
-    if exc.status == 429 or exc.code.endswith("rate_limited"):
+    if exc.status == 429:
         return True
     if _status_retryable(exc.status):
         return True

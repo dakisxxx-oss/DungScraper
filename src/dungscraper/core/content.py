@@ -185,7 +185,8 @@ def html_to_markdown(html: str, base_url: str) -> str:
     return cleanup_markdown(absolutize_markdown(rendered or "", base_url))
 
 
-_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
+# ZWSP, word joiner, BOM, and soft hyphen. U+200C and U+200D stay: they shape emoji and some scripts.
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u2060\ufeff\u00ad"), None)
 
 
 def _strip_comments_outside_fences(text: str) -> str:
@@ -222,29 +223,19 @@ def _strip_comments_outside_fences(text: str) -> str:
                 line = line[:start] + line[end + 3 :]
             if "<!--" in line:
                 prefix = line[: line.find("<!--")]
-                index += 1
-                while index < len(lines) and "-->" not in lines[index]:
-                    index += 1
-                suffix = ""
-                if index < len(lines):
-                    suffix = lines[index].split("-->", 1)[1]
-                line = prefix + suffix
+                scan = index + 1
+                while scan < len(lines) and "-->" not in lines[scan]:
+                    scan += 1
+                if scan >= len(lines):
+                    # No close. Keep the rest of the page, including later code fences.
+                    result.append(lines[index])
+                    result.extend(lines[index + 1 :])
+                    return "\n".join(result)
+                line = prefix + lines[scan].split("-->", 1)[1]
+                index = scan
         result.append(line)
         index += 1
     return "\n".join(result)
-
-
-def _strip_invisible_outside_fences(text: str) -> str:
-    lines = text.split("\n")
-    out: list[str] = []
-    fence = False
-    for line in lines:
-        if line.strip().startswith("```"):
-            fence = not fence
-            out.append(line)
-            continue
-        out.append(line if fence else line.translate(_ZERO_WIDTH))
-    return "\n".join(out)
 
 
 def _strip_tracking_links(markdown: str) -> str:
@@ -283,11 +274,37 @@ def _strip_tracking_links(markdown: str) -> str:
     return "".join(out)
 
 
+def _outside_fences(text: str, transform) -> str:
+    """Apply transform to prose. Fenced code is copied through."""
+    lines = text.split("\n")
+    out: list[str] = []
+    buf: list[str] = []
+    fence = False
+
+    def flush() -> None:
+        nonlocal buf
+        if not buf:
+            return
+        block = "\n".join(buf)
+        out.append(block if fence else transform(block))
+        buf = []
+
+    for line in lines:
+        if line.strip().startswith("```"):
+            flush()
+            fence = not fence
+            out.append(line)
+            continue
+        buf.append(line)
+    flush()
+    return "\n".join(out)
+
+
 def cleanup_markdown(markdown: str) -> str:
     text = (markdown or "").replace("\r\n", "\n").replace("\xa0", " ")
     text = _strip_comments_outside_fences(text)
-    text = _strip_invisible_outside_fences(text)
-    text = _strip_tracking_links(text)
+    text = _outside_fences(text, lambda block: block.translate(_ZERO_WIDTH))
+    text = _outside_fences(text, _strip_tracking_links)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()

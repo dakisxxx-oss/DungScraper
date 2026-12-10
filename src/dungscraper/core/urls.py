@@ -5,7 +5,7 @@ from __future__ import annotations
 import fnmatch
 import re
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from dungscraper.errors import DungScraperError
 
@@ -117,11 +117,18 @@ def without_tracking_params(url: str) -> str:
     parts = urlsplit(url)
     if parts.scheme not in {"http", "https"} or not parts.query:
         return url
-    pairs = parse_qsl(parts.query, keep_blank_values=True)
-    kept = [(key, value) for key, value in pairs if not _is_tracking_param(key)]
-    if len(kept) == len(pairs):
+    kept: list[str] = []
+    removed = False
+    for piece in parts.query.split("&"):
+        raw_key = piece.split("=", 1)[0]
+        key = unquote(raw_key.replace("+", " "))
+        if piece and _is_tracking_param(key):
+            removed = True
+            continue
+        kept.append(piece)
+    if not removed:
         return url
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "&".join(kept), parts.fragment))
 
 
 def clean_request_url(url: str) -> str:
