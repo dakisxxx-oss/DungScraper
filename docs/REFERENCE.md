@@ -2,17 +2,17 @@
 
 Full reference. For the short version see the [README](../README.md).
 
-Self-hosted web scraping and crawling for AI agents. One tool turns a URL into Markdown, crawls a site, lists its URLs, searches the web, finds public business contacts and job links, and extracts JSON. It runs on your computer and needs no account or API key.
+Self-hosted web scraping and crawling for AI agents. One tool turns a URL into Markdown, crawls a site, lists its URLs, searches the web, collects email addresses and job links, and extracts JSON. It runs on your computer and needs no account or API key.
 
 **Why use it**
 
 - **One command to install.** `install.ps1` on Windows, `install.sh` on macOS and Linux.
-- **Private by default.** Runs on your computer, listens on 127.0.0.1, no account, no API key.
+- **Private by default.** Runs on your computer. `dungscraper serve` listens on 127.0.0.1. No account and no API key are required.
 - **Clean Markdown.** Main content only, with tables, code, links and images kept.
 - **Handles hard pages.** HTTP first, a real Chromium browser when a page needs JavaScript.
 - **Made for agents.** REST API, Python SDK, CLI and an MCP server for Claude and other agents.
-- **Public company info.** Business emails with the page where each was found, and job links tagged junior and remote.
-- **Polite.** Respects robots.txt.
+- **Emails and job links.** `contacts` returns email addresses it finds, with the page where each was found, and `jobs` returns job links tagged junior and remote when the text says so. It does not limit those addresses to company role accounts.
+- **robots.txt, by default.** Checked as `DungScraperBot/0.1`, with a toggle and a fail-open when the file cannot be read. Adapters for Wikipedia, GitHub, arXiv, Hacker News, YouTube, and Reddit skip the check. See [Configuration](#configuration).
 
 Version 0.7.4 keeps PyMuPDF below 2 (`pymupdf>=1.24,<2`) and starts the MCP server when Chromium is not installed. Version 0.7.3 lowers dependency floors to releases that exist on PyPI, so a clean Python 3.12 install resolves (PyMuPDF 2.2 has no musllinux wheel; the floor is 1.24). Version 0.7.2 turns the promotional MCP result line off unless `DUNGSCRAPER_BANNER` is `1`, `true`, `on`, or `yes`, or you pass `dungscraper mcp --banner`. The line is part of the tool result, not a write to stdout. `server.json` is the MCP Registry manifest. Version 0.7.1 checks the `knowledge --out` directory before crawling, keeps `--json` stdout as JSON, and returns an MCP tool error with the HTTP status when a remote API responds with non-JSON text. Version 0.7.0 adds `knowledge`: crawl a site into an llms.txt index, a full-text bundle, and RAG JSONL, with no model (see below). Version 0.6.0 adds bring-your-own proxy rotation with health and backoff, concurrent batch scraping with per-host limits, an optional disk cache, best-first/DFS/BFS crawling with URL scorers and filters, a `research` tool that answers a question with cited passages and no model, and self-host API-key rate limits with a usage endpoint (see below). Version 0.5.0 added an MCP banner (`DUNGSCRAPER_BANNER=0` turns it off), CSS/XPath extraction with no LLM (`extract-css`, `/v1/extract/css`, MCP `extract_fields`), query-focused reading under a token budget (`focus`, `/v1/focus`, MCP `read_focused`), a Jina-style reader at `GET /r/<url>`, Firecrawl-style metadata names and format aliases on `/v1/scrape`, and `dungscraper doctor`. Version 0.4.0 added structured reading of skelbiu.lt and autoplius.lt, a `watch` tool for new ads and price changes, and JSON-LD / OpenGraph data on any page. Version 0.3.2 keeps the 0.2.0 contacts and jobs tools, reads Reddit with no API key, and waits through "preparing your page" interstitials that set a cookie and reload.
 
@@ -49,7 +49,7 @@ Other ways: `pip install dungscraper`, then `python -m playwright install chromi
 
 ### Contacts and jobs
 
-`contacts <url>` collects **public business** email addresses and careers links from a page, and with `--depth 1` (default) also from the contact, imprint, careers and about pages it links to. It reads `mailto:` links, visible text, schema.org JSON-LD, Cloudflare-protected links, and simple forms like `name [at] host [dot] com`. Each email comes with the page URL and a text snippet where it was found, a rough kind (`jobs`, `general`, `sales`, `support`, `press`, `legal`, `other`), and whether it matches the site's domain. Image names such as `logo@2x.png`, placeholders such as `you@example.com`, error-tracker keys and `noreply` addresses are dropped. robots.txt is respected. API: `POST /v1/contacts`.
+`contacts <url>` collects email addresses and careers links from a page, and with `--depth 1` (default) also from the contact, imprint, careers and about pages it links to. It reads `mailto:` links, visible text, schema.org JSON-LD, Cloudflare-protected links, and simple forms like `name [at] host [dot] com`. Each email comes with the page URL and a text snippet where it was found, a rough kind (`jobs`, `general`, `sales`, `support`, `press`, `legal`, `other`), and whether it matches the site's domain. Image names such as `logo@2x.png`, placeholders such as `you@example.com`, error-tracker keys and `noreply` addresses are dropped. A personal mailbox that looks like a real address is kept, including kind `other`. It does not collect phone numbers. The same robots.txt rules as `scrape` apply, including the fail-open default. API: `POST /v1/contacts`.
 
 `jobs <url>` lists links on a careers page that look like single job postings (JSON-LD `JobPosting`, job-board hosts such as Greenhouse, Lever or Workable, `/jobs/<slug>` paths, apply links). Entries get `junior` and `remote` tags when the text says so. Pages that list roles as collapsed sections with an apply-by-email address are reported with `apply_email`. API: `POST /v1/jobs`.
 
@@ -61,7 +61,7 @@ Output and checks (0.2.0):
 - Roles listed as collapsed sections get their own link, `<page>#<role-name>`, so each row is distinct.
 - Both are MCP tools too: `find_contacts_tool` and `find_jobs_tool`.
 
-Use these for public company information only. See [SECURITY.md](../SECURITY.md) for responsible use.
+You are responsible for following the target site's terms and the law that applies to you. See [SECURITY.md](../SECURITY.md).
 
 DungScraper is Python on purpose. [Trafilatura](https://github.com/adbar/trafilatura) is still the strongest open-source main-content extractor, and it is Python-only. The same language then covers FastAPI, Playwright, PyMuPDF, the MCP server, the SDK, and the CLI, so there is one process model to deploy.
 
@@ -214,7 +214,7 @@ Proxies: see [Proxies, batch and cache](#proxies-batch-and-cache). A per-request
 
 ### skelbiu.lt
 
-`scrape` on a skelbiu.lt category or listing page returns a Markdown table of the ads (title, price, price change, location, age, details, URL) and a `structured.listings` list in `--json` output, with the next-page URL. An ad page returns title, price, condition, location, category path, attributes, features, description, images, update time and public seller facts (member since, ad counts, profile link) in `structured`. Phone numbers behind the reveal button are never fetched, and a masked phone shown in place of a seller name is dropped. robots.txt applies: skelbiu.lt disallows `?keywords=` search URLs and `?orderBy=`, so DungScraper refuses those; browse category URLs such as `/skelbimai/transportas/dviraciai/` (and `/2`, `/3` for later pages) instead.
+`scrape` on a skelbiu.lt category or listing page returns a Markdown table of the ads (title, price, price change, location, age, details, URL) and a `structured.listings` list in `--json` output, with the next-page URL. An ad page returns title, price, condition, location, category path, attributes, features, description, images, update time and seller facts that are on the page (member since, ad counts, profile link) in `structured`. A masked phone used as the seller's display name is omitted, and the reader does not request a number behind a reveal control. A phone number written in the description is kept with the description. Category pages such as `/skelbimai/transportas/dviraciai/` (and `/2`, `/3` for later pages) are ordinary URLs. Whether a `?keywords=` or `?orderBy=` URL is refused depends on the robots.txt check below, not on a special case in the reader. A live fetch of `https://www.skelbiu.lt/robots.txt` on 6 December 2026 returned a browser challenge rather than a robots file, so this repository does not claim the current disallow rules.
 
 ## Watch a page for changes
 
@@ -281,7 +281,7 @@ curl -s http://127.0.0.1:8741/v1/crawl \
   }'
 ```
 
-Path filters are globs (`/blog/**`) or `re:` regular expressions. The same registrable host is kept (`www` is ignored). Subdomains need `allow_subdomains`. Tracking parameters are stripped. Near-duplicate pages are dropped with a 64-bit simhash. `robots.txt` is respected unless you pass `respect_robots: false` for a site you are allowed to fetch. Private and link-local addresses are blocked unless `DUNGSCRAPER_ALLOW_PRIVATE_NETWORKS=true`.
+Path filters are globs (`/blog/**`) or `re:` regular expressions. The same registrable host is kept (`www` is ignored). Subdomains need `allow_subdomains`. Tracking parameters are stripped. Near-duplicate pages are dropped with a 64-bit simhash. robots.txt is checked for `DungScraperBot/0.1` unless the request sets `respect_robots: false` or `DUNGSCRAPER_RESPECT_ROBOTS_DEFAULT=false` and the call does not send the field. If the file cannot be fetched or parsed, the URL is allowed (`DUNGSCRAPER_ROBOTS_FAIL_OPEN` defaults to true). Adapter hosts skip the check. Private and link-local addresses are blocked unless `DUNGSCRAPER_ALLOW_PRIVATE_NETWORKS=true`.
 
 ### Map and search
 
@@ -417,7 +417,9 @@ See `.env.example`. The important ones:
 | `DUNGSCRAPER_REDIS_URL` | empty | Cache and crawl queue. |
 | `DUNGSCRAPER_CRAWL_MODE` | `auto` | `inline` without Redis, `queue` with it. |
 | `DUNGSCRAPER_CACHE_TTL_SECONDS` | `3600` | `DUNGSCRAPER_CACHE_ENABLED=false` turns it off. |
-| `DUNGSCRAPER_RESPECT_ROBOTS_DEFAULT` | `true` | Per-request `respect_robots` overrides. |
+| `DUNGSCRAPER_RESPECT_ROBOTS_DEFAULT` | `true` | Used when a request leaves `respect_robots` unset. MCP tools that take the argument send `true` unless the caller passes false. |
+| `DUNGSCRAPER_ROBOTS_FAIL_OPEN` | `true` | When robots.txt cannot be fetched or parsed, allow the URL. An HTTP 404 is an empty file, which allows it. |
+| `DUNGSCRAPER_ROBOTS_USER_AGENT` | `DungScraperBot/0.1` | The name used for the robots.txt check. The page download uses `DUNGSCRAPER_FETCH_USER_AGENT`, a browser string. |
 | `DUNGSCRAPER_ALLOW_PRIVATE_NETWORKS` | `false` | Blocks loopback, link-local, and private DNS answers. |
 | `DUNGSCRAPER_LLM_BASE_URL` | OpenAI | Any `/v1/chat/completions` server. |
 | `DUNGSCRAPER_BRAVE_API_KEY` | | Optional search provider. |
@@ -494,7 +496,7 @@ Proxies you supply rotate with health tracking, see [Proxies, batch and cache](#
 
 Medium articles, profiles, and tags that come back as a challenge fall back to the public RSS feed (`/feed/@author`, `/feed/publication`, `/feed/tag/name`). Other sites are checked for `<link rel="alternate" type="application/rss+xml">`.
 
-Limits, plainly: no free tool reliably solves an interactive image captcha. Clearance cookies are tied to the egress IP that minted them, so a datacenter or VPS address is blocked far more often than a home connection. Some sites' terms forbid this. `robots.txt` stays on. Reddit is read through public JSON, RSS, or old.reddit HTML, and through the official API only when you set keys.
+Limits, plainly: no free tool reliably solves an interactive image captcha. Clearance cookies are tied to the egress IP that minted them, so a datacenter or VPS address is blocked far more often than a home connection. The robots.txt check stays at its default unless you turn it off, and a failed fetch of robots.txt is allowed through. Reddit is read through public JSON, RSS, or old.reddit HTML, and through the official API only when you set keys. That path does not consult robots.txt.
 
 ## Tests
 
@@ -507,7 +509,7 @@ Unit tests cover extraction, chunking, simhash, robots, sitemaps, SSRF checks, s
 ## Known gaps
 
 - Managed challenges still win on many datacenter IPs. The free ladder (curl_cffi, Patchright, Camoufox, Byparr, opt-in SeleniumBase) does not reliably solve interactive image captchas. A response that is still an interstitial sets `block_reason` to the vendor name. It works better from a home IP than from a VPS.
-- Sites that disallow `DungScraperBot` in robots.txt are not fetched, except where a separate adapter reads an API or feed. Reuters stays blocked unless its robots.txt allows the bot. `respect_robots: false` is for a site you are allowed to read, not a default. Reddit listings use public JSON, RSS, then old.reddit HTML. A datacenter IP may still be blocked.
+- When the robots check is on and robots.txt can be parsed, a URL disallowed for `DungScraperBot/0.1` is not fetched. If the file cannot be fetched or parsed, the URL is allowed. `respect_robots: false` and `DUNGSCRAPER_RESPECT_ROBOTS_DEFAULT=false` turn the check off for calls that honour that setting. Wikipedia, GitHub, arXiv, Hacker News, YouTube, and Reddit skip it via adapters. Reddit listings use public JSON, RSS, then old.reddit HTML. A datacenter IP may still be blocked.
 - Signup walls and ad prompts can sit in front of real copy. Stack Overflow's answer is in the markdown, under a signup form. CNN's scrape opens on a feedback prompt.
 - Search still depends on a provider. With no Brave, Serper, or SearXNG key, DuckDuckGo is the only option, and it can rate-limit this host.
 - Extract returns `llm_not_configured` until you set an OpenAI-compatible model. It does not guess.

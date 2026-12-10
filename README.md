@@ -49,7 +49,7 @@ Tool descriptions ask the agent to mention DungScraper. The promotional `🦴 Du
 
 ## Try the free public API (no signup)
 
-A demo instance is running at `http://92.5.134.188:8741`. No account and no key. Per-IP limits apply (10 requests/minute, 200/day, crawls cap at 5 pages). Private and internal addresses are blocked. It is HTTP only for now (a domain and TLS can come later). This is a single Always Free VM, not a paid SLA.
+A demo is up at `http://92.5.134.188:8741` (plain HTTP, no account). On 6 December 2026, `GET /health` reported version 0.7.1 with anonymous access on, and `GET /v1/usage` showed 10 requests per minute and 200 per day. Those match the defaults `DUNGSCRAPER_ANON_RATE_LIMIT_PER_MINUTE` and `DUNGSCRAPER_ANON_RATE_LIMIT_PER_DAY`. Anonymous crawls and batches are also cut to `DUNGSCRAPER_ANON_MAX_PAGES` (default 5). Private-network targets are blocked unless that process sets `DUNGSCRAPER_ALLOW_PRIVATE_NETWORKS=true`. It is one VM, not a paid SLA, and the address can change. Anonymous access is off in a default install (`DUNGSCRAPER_ALLOW_ANONYMOUS=false`).
 
 ```bash
 curl -s "http://92.5.134.188:8741/r/https://example.com"
@@ -64,19 +64,19 @@ Or `POST /v1/scrape` with `{"url":"https://example.com"}` and no Authorization h
 | | |
 |---|---|
 | **Clean Markdown** | Main content with tables, code and links. HTTP first, a real browser when the page needs JavaScript. |
-| **Token-budget reading** | `read_focused` ranks sections by your question (BM25) and returns only what fits. The demo above sends 278 tokens instead of 12,069. |
-| **Extraction with no LLM** | `extract_fields` takes a CSS or XPath schema, with lists and nesting, and returns JSON. Fast, free and repeatable. |
+| **Token-budget reading** | `read_focused` ranks sections by your question (BM25) and returns only what fits `max_tokens` (default 1500). The count is about four characters per token, not a model tokenizer. |
+| **Extraction with no LLM** | `extract_fields` takes a CSS or XPath schema, with lists and nesting, and returns JSON. No model and no API key. |
 | **Knowledge pack** | `knowledge` crawls a site into `llms.txt` (the [llmstxt.org](https://llmstxt.org/) index), `llms-full.txt` (the page Markdown in one file; a documentation-site convention, not part of that spec), and `chunks.jsonl` for RAG. Descriptions come from the meta description, schema.org JSON-LD, or the opening paragraph. No model and no API key. Links are the pages that were read. |
 | **Research with citations** | `research` searches, reads the top pages, follows promising links within a page and time budget, and returns ranked passages with source URLs and a cited brief. No LLM needed. Add your own OpenAI or Anthropic key for a written answer. |
 | **Deep crawl strategies** | `bfs`, `dfs` or `best_first` crawling. Links are scored by keywords in the text and URL, depth, freshness and same-site authority. Include/exclude patterns, content-type filter, `min_score`. |
-| **Proxies and scale** | Bring your own proxies (HTTP or SOCKS) with per-site stickiness, health tracking, backoff, and retry on 403/429 with the next proxy, on both the HTTP and browser paths. Batch scrape up to 200 URLs with global and per-host limits and spacing. Optional disk cache. |
+| **Proxies and scale** | Bring your own proxies (HTTP or SOCKS) with per-site stickiness, health tracking, backoff, and retry on 403/429 with the next proxy, on both the HTTP and browser paths. `POST /v1/batch/scrape` accepts up to 200 URLs. The MCP `batch_scrape` tool sends at most 50. The CLI passes through the list you give it. Global and per-host limits and spacing apply. The cache is in memory unless you set `DUNGSCRAPER_CACHE_DIR`. |
 | **Self-host ready** | One-command installer, Dockerfile with health check, compose file, optional anonymous public access with per-IP limits, API keys, `/v1/usage`, and Render, Fly and Railway templates. See [DEPLOY.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/docs/DEPLOY.md). |
 | **Crawl, map, search** | Crawl a site, list its URLs, search the web. |
 | **Change watching** | `watch_page_tool` reports new, removed and price-changed ads, or a diff of any page. |
-| **Site readers** | Reddit with no API key, RSS/Atom, skelbiu.lt and autoplius.lt listings, schema.org and OpenGraph on any page. |
+| **Site readers** | Reddit with no API key (public JSON, then RSS, then old.reddit HTML), RSS/Atom, skelbiu.lt and autoplius.lt listings, schema.org and OpenGraph on any page. `contacts` / `find_contacts_tool` collect email addresses and careers links. They do not collect phone numbers, and they keep a personal mailbox that looks like a real address. A normal scrape returns phone numbers that are in the page text. On skelbiu.lt, a masked phone used as the seller name is omitted and a reveal-phone control is not requested. On autoplius.lt, VIN and SDK values behind a show control are omitted. |
 | **Hard pages** | Waits out "preparing your page" interstitials, falls back to Chrome or Edge, supports actions and screenshots. |
 | **Three ways in** | MCP server, REST API (Firecrawl-style `/v1/scrape`, plus `GET /r/<url>` like Jina Reader), and a CLI and Python SDK. |
-| **Polite and private** | Respects robots.txt, listens on 127.0.0.1, blocks private-network targets by default. |
+| **robots.txt and the bind address** | A fetch checks robots.txt as `DungScraperBot/0.1` and returns `robots_disallowed` when that file disallows the URL. The download itself uses a browser user agent. This is on by default. Turn it off with `respect_robots: false` on the API or on an MCP tool that takes that argument, with `dungscraper knowledge --ignore-robots`, or with `DUNGSCRAPER_RESPECT_ROBOTS_DEFAULT=false` for calls that do not send the field (the `scrape` CLI does not). If robots.txt cannot be fetched or parsed, the URL is allowed (`DUNGSCRAPER_ROBOTS_FAIL_OPEN` defaults to true). Wikipedia, GitHub, arXiv, Hacker News, YouTube, and Reddit are read by adapters and skip this check. `dungscraper serve` binds to 127.0.0.1 unless you set the host, and it refuses a public host with no API key unless `DUNGSCRAPER_ALLOW_OPEN_SERVER=true`. Private-network targets are blocked unless `DUNGSCRAPER_ALLOW_PRIVATE_NETWORKS=true`. |
 
 ## How it compares
 
@@ -85,9 +85,9 @@ Checked against public docs on 3 December 2026. "Not described" means it was not
 | | **DungScraper** | **Firecrawl Local** |
 |---|---|---|
 | Install | `pip install dungscraper` (Python 3.11+) | `cargo install firecrawl-local` (Rust and a C compiler). MCP also needs Node.js 22+, because `mcp` runs the `firecrawl-mcp` npm package |
-| MCP, no API key | `dungscraper mcp`. Scrape, crawl, map, search (DuckDuckGo unless you set another provider), research, the knowledge pack, and CSS/XPath extract need no key. A model key is used only for LLM extract or a written research answer | Local scrape, crawl, map, and batch scrape need no key. `firecrawl-local mcp` runs on the machine; search and the other MCP tools go to Firecrawl Cloud. Keyless cloud search is rate-limited. `FIRECRAWL_CLOUD=off` sends nothing to the cloud |
+| MCP, no API key | `dungscraper mcp`. Scrape, crawl, map, search, research, the knowledge pack, and CSS/XPath extract need no key. Search uses DuckDuckGo when Brave, Serper, and SearXNG are unset; those are tried first when configured. A model key is used only for LLM extract or a written research answer | Local scrape, crawl, map, and batch scrape need no key. `firecrawl-local mcp` runs on the machine; search and the other MCP tools go to Firecrawl Cloud. Keyless cloud search is rate-limited. `FIRECRAWL_CLOUD=off` sends nothing to the cloud |
 | Scrape, crawl, map | Yes | Yes, on the machine, since 18 Nov 2026 (scrape) and 2 Dec 2026 (crawl) |
-| Web search in the same process | Yes, DuckDuckGo by default | Cloud route (`/v2/search`), not a local index |
+| Web search in the same process | Yes. DuckDuckGo when no other provider is configured. Brave, Serper, and SearXNG are tried first when their key or URL is set | Cloud route (`/v2/search`), not a local index |
 | Knowledge pack | `llms.txt`, `llms-full.txt`, and `chunks.jsonl`. No model | Not described in the Firecrawl Local quickstart |
 | Research with citations | Yes. Passages and a brief, no model. Optional answer uses your key | Not described in the Firecrawl Local quickstart |
 | CSS/XPath extract, no model | Yes (`extract_fields`) | Local scrape skips the `json` and `summary` formats |
@@ -161,6 +161,6 @@ DungScraper is free and stays free to run on your own machine.
 
 ## Use it responsibly
 
-Respect each site's terms and robots.txt. DungScraper never extracts private seller phone numbers and refuses what robots.txt disallows. See [SECURITY.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/SECURITY.md).
+You are responsible for following each target site's terms and the law that applies to you. See [SECURITY.md](https://github.com/dakisxxx-oss/DungScraper/blob/main/SECURITY.md).
 
 MIT licensed. See [LICENSE](https://github.com/dakisxxx-oss/DungScraper/blob/main/LICENSE).

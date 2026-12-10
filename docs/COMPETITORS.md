@@ -74,7 +74,7 @@ Descriptions come from the meta description, schema.org JSON-LD, or the opening 
 - Research with citations and no model: free, repeatable, and every claim has a source URL.
 - A knowledge pack (`llms.txt`, a full-text bundle, and RAG JSONL) from a crawl, with no model and no credits.
 - Everything stays on your machine.
-- Free structured reading for Reddit, RSS, skelbiu.lt and autoplius.lt, with robots.txt respected and seller phone numbers never extracted.
+- Structured reading for Reddit, RSS, skelbiu.lt and autoplius.lt. Reddit, GitHub, Wikipedia, YouTube, arXiv, and Hacker News use adapters that do not consult robots.txt. Other fetches check robots.txt for `DungScraperBot/0.1` unless the check is turned off, and a failed robots.txt fetch is allowed. skelbiu.lt omits a masked phone used as the seller name and does not request a reveal-phone control. autoplius.lt omits VIN and SDK values behind a show control. A phone number in ordinary page text is kept. `contacts` collects email addresses, including a personal mailbox that looks real, and does not collect phone numbers.
 - Token-budgeted reading and LLM-free extraction, which cuts agent cost.
 
 ## Sources
